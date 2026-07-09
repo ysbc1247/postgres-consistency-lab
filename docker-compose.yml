@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pg-consistency-lab
+    ports:
+      - "54329:5432"
+    environment:
+      POSTGRES_USER: lab
+      POSTGRES_PASSWORD: lab
+      POSTGRES_DB: consistency_lab
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lab -d consistency_lab"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - pg-consistency-data:/var/lib/postgresql/data
+
+volumes:
+  pg-consistency-data:
