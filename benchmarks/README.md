@@ -12,3 +12,9 @@ benchmarks/
 ```
 
 Each report should follow `docs/benchmarking.md`.
+
+Generate raw structured output for the first scenario with:
+
+```bash
+make run ARGS="run tx-lost-update --format json"
+```

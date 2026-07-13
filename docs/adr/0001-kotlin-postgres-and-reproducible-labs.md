@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted.
+Superseded by [ADR 0002](0002-use-go-and-keep-mcp-as-an-adapter.md).
 
 ## Context
 

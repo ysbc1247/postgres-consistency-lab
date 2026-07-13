@@ -6,7 +6,7 @@ This document is the backlog for the lab. Each row should eventually become an e
 
 | ID | Scenario | Failure | Isolation levels | Fixes to compare |
 | --- | --- | --- | --- | --- |
-| `tx-lost-update` | Two requests update the same account balance | Last writer silently overwrites first writer | READ COMMITTED, REPEATABLE READ | optimistic version column, `SELECT FOR UPDATE`, SERIALIZABLE |
+| `tx-lost-update` | Two requests update the same account balance | Last writer silently overwrites first writer | READ COMMITTED, REPEATABLE READ | **Implemented:** atomic update. Planned: optimistic version column, `SELECT FOR UPDATE`, SERIALIZABLE |
 | `tx-write-skew` | Two doctors both go off call after checking another doctor is available | Constraint across rows is violated | READ COMMITTED, REPEATABLE READ, SERIALIZABLE | SERIALIZABLE, explicit lock row, materialized invariant |
 | `tx-phantom-capacity` | Two reservations both see remaining capacity and insert | Capacity limit exceeded | READ COMMITTED, REPEATABLE READ, SERIALIZABLE | counter row lock, exclusion/unique constraint, SERIALIZABLE retry |
 | `tx-idempotency-race` | Two duplicate API requests share the same idempotency key | Duplicate business side effect | READ COMMITTED | unique key ledger, insert-on-conflict, status polling |
@@ -48,3 +48,16 @@ Start with:
 5. `idx-bad-composite-order`
 
 These five scenarios cover the most common backend interview and production debugging questions.
+
+## Implementation Status
+
+| ID | Status | Runnable strategies |
+| --- | --- | --- |
+| `tx-lost-update` | Implemented | `broken`, `atomic` |
+| Remaining catalog | Planned | none |
+
+The CLI is the source of truth for current executable status:
+
+```bash
+make run ARGS="list"
+```

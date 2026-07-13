@@ -1,3 +1,8 @@
+# Go build and test output
+bin/
+coverage.out
+
+# Legacy JVM build output
 .gradle/
 build/
 out/
@@ -8,3 +13,8 @@ out/
 *.log
 tmp/
 reports/generated/
+
+# Dashboard build output
+dashboard/node_modules/
+dashboard/dist/
+dashboard/*.tsbuildinfo
