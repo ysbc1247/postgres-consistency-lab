@@ -49,5 +49,6 @@ If a result is used in a portfolio post, label it clearly:
 ## Future Benchmark Targets
 
 - Local Docker PostgreSQL for development.
-- GitHub Actions smoke benchmarks for correctness only.
 - Fixed EC2 instance for heavier latency comparisons.
+
+Routine verification is intentionally local. Cloud benchmark runs should be explicit experiments with recorded hardware, not a hidden CI workload.

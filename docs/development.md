@@ -3,19 +3,21 @@
 ## Local Requirements
 
 - Docker
-- Java 21+
-- Gradle 8.10.x or a future Gradle wrapper
+- Docker Compose
+- `make`
 
-The CI workflow installs Gradle 8.10.2 directly. A Gradle wrapper can be added later with:
+Go 1.25 is optional on the host because every Make target runs the toolchain in a container. If Go 1.25 is installed, the equivalent native commands work too.
+
+## Fastest Start
 
 ```bash
-gradle wrapper --gradle-version 8.10.2
+make run ARGS="run tx-lost-update"
 ```
 
 ## Start PostgreSQL
 
 ```bash
-docker compose up -d postgres
+rtk make bootstrap
 ```
 
 Database defaults:
@@ -31,9 +33,65 @@ password: lab
 ## Run Checks
 
 ```bash
-gradle test
-gradle run --args="list"
+make fmt
+make test
+make test-integration
 ```
+
+`make test` runs database-free unit tests. `make test-integration` starts PostgreSQL and runs the real concurrency scenario against it.
+
+## Run The CLI
+
+```bash
+make run ARGS="list"
+make run ARGS="run tx-lost-update"
+make run ARGS="run tx-lost-update --strategy atomic --format json"
+```
+
+If using a host Go installation:
+
+```bash
+rtk docker compose up -d --wait postgres
+rtk go run ./cmd/pg-consistency-lab run tx-lost-update
+```
+
+The CLI reads `DATABASE_URL` first, then standard `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, and `PGPASSWORD` variables.
+
+## Run The Local Dashboard And API
+
+Start the API in one terminal:
+
+```bash
+rtk make api
+```
+
+Start the dashboard in another terminal:
+
+```bash
+rtk make dashboard
+```
+
+The dashboard is available at `http://127.0.0.1:5173` and proxies API requests to `http://127.0.0.1:8080`. Both Docker port publications are loopback-only. The browser never receives PostgreSQL credentials.
+
+Build the dashboard without starting it:
+
+```bash
+rtk make dashboard-build
+```
+
+## Run The MCP Server
+
+```bash
+rtk make mcp
+```
+
+The MCP server uses stdio, calls the same sandbox manager as the API, and logs only to stderr. Its current tools list scale profiles and create, list, inspect, or delete sandboxes.
+
+## Sandbox Profiles
+
+- `smoke` is the default fast correctness and schema-exploration profile.
+- `local` provides materially larger planner and workload scale. A built-in `basic` sandbox requires explicit `confirmLocal` acknowledgement before seeding.
+- `custom` creates an empty registered schema so built-in and user-designed objects can coexist. Typed custom DDL operations are not implemented yet.
 
 ## Scenario Implementation Workflow
 
@@ -45,17 +103,21 @@ gradle run --args="list"
 6. Add benchmark/report output.
 7. Update `docs/scenarios.md` with current status.
 
+The broken implementation is expected to violate its invariant. The test passes only when that violation is reproduced exactly; unexpected success is also a failure because it means the scenario stopped being deterministic.
+
 ## Branch Naming
 
 Suggested branches:
 
 ```text
-scenario/tx-lost-update
-scenario/tx-idempotency-race
-scenario/lock-deadlock-order
-scenario/queue-double-claim
-scenario/idx-bad-composite-order
+feat/tx-lost-update
+feat/tx-idempotency-race
+experiment/lock-deadlock-order
+experiment/queue-double-claim
+experiment/idx-bad-composite-order
 ```
+
+Never use a branch name beginning with `codex/`.
 
 ## Commit Style
 
@@ -77,3 +139,7 @@ Before merging a scenario:
 - The fix is compared against the broken implementation.
 - The report says what the result does not prove.
 - The scenario can run locally from a clean database.
+
+## Validation Scope
+
+Routine checks are local by design. Do not add a CI workflow as a substitute for the integration command; the database behavior should be reproducible directly from this repository.

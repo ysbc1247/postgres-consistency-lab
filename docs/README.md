@@ -1,0 +1,42 @@
+# Documentation Index
+
+This directory is the canonical map for architecture, implementation history, scenario behavior, development, benchmarking, and session continuation.
+
+## Start Here
+
+- [Architecture overview](architecture.md)
+- [Experiment platform design](design/experiment-platform.md)
+- [Production workload model](design/production-workload-model.md)
+- [Scenario catalog](scenarios.md)
+- [Development workflow](development.md)
+- [Current next steps](next-steps/README.md)
+
+## Implementation Records
+
+Every implementation has a dedicated, detailed record:
+
+- [0001 - Go core and deterministic lost update](implementations/0001-go-core-lost-update/README.md)
+- [0002 - Agent rules and experiment platform plan](implementations/0002-agent-rules-platform-plan/README.md)
+- [0003 - Local sandbox control plane](implementations/0003-local-sandbox-control-plane/README.md)
+
+Future implementation documents must use the next sequence number and live at:
+
+```text
+docs/implementations/<sequence>-<implementation-slug>/README.md
+```
+
+## Architecture Decisions
+
+- [ADR 0001 - Original Kotlin scaffold, superseded](adr/0001-kotlin-postgres-and-reproducible-labs.md)
+- [ADR 0002 - Go core and MCP adapter boundary](adr/0002-use-go-and-keep-mcp-as-an-adapter.md)
+
+## Scenario And Benchmark Material
+
+- [Scenario catalog](scenarios.md)
+- [Lost update scenario](../scenarios/lost-update.md)
+- [Benchmarking methodology](benchmarking.md)
+- [Benchmark artifact directory](../benchmarks/README.md)
+
+## Session Handoffs
+
+`next-steps/README.md` is the current canonical handoff. When the user invokes `save`, the agent must update it and archive the same snapshot under `next-steps/history/`.

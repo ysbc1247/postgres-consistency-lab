@@ -3,7 +3,7 @@ services:
     image: postgres:16-alpine
     container_name: pg-consistency-lab
     ports:
-      - "54329:5432"
+      - "127.0.0.1:54329:5432"
     environment:
       POSTGRES_USER: lab
       POSTGRES_PASSWORD: lab
@@ -15,6 +15,7 @@ services:
       retries: 10
     volumes:
       - pg-consistency-data:/var/lib/postgresql/data
+      - ./db/bootstrap:/bootstrap:ro
 
 volumes:
   pg-consistency-data:

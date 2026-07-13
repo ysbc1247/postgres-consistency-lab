@@ -59,4 +59,8 @@ Do not wait for every scenario. The project is portfolio-ready when it has:
 - one benchmark report.
 - one architecture diagram.
 - one blog post.
-- CI that runs correctness tests.
+- one-command local correctness and integration tests.
+
+## Optional MCP Extension
+
+After the core lab has at least three stable scenarios, add a small MCP stdio server that lets an agent list scenarios, run a bounded scenario, and read generated reports. This is useful as an interface demonstration, but it should not become the project's main claim. PostgreSQL correctness evidence remains the flagship signal.
