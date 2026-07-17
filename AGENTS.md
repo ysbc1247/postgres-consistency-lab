@@ -25,6 +25,34 @@ Keep the project focused on database correctness, performance, observability, an
 - Keep core scenario and experiment packages independent of dashboard, HTTP, and MCP transport types.
 - Make a narrow, reversible change first. Expand only after the invariant and measurement path are working.
 
+## Repository Change Delivery
+
+A user request that changes repository files is standing authorization for the
+standard delivery workflow for those task-scoped changes:
+
+1. create or continue the required non-`codex/` task branch;
+2. validate the completed change proportionately;
+3. stage only files that belong to the task;
+4. commit the task changes;
+5. push the task branch to `origin`;
+6. open a pull request against the repository's default branch.
+
+Open the pull request as ready for review when the requested work is complete.
+Use a draft only when the work is intentionally incomplete or the user asks for
+one. Do not report a repository-changing task as complete while its task-scoped
+changes remain only in the local working tree.
+
+This standing authorization does not include merging the pull request,
+deploying, modifying production or CI/CD state, deleting branches, or including
+unrelated user changes. Those actions still require explicit user instruction.
+If the user says the work must remain local, must not be committed, must not be
+pushed, or must not have a pull request, follow that explicit exception.
+
+The exact `save` handoff command is also an exception: follow its non-publishing
+rules unless the same user message separately asks for commit, push, or a pull
+request. If authentication, validation, branch protection, or another external
+blocker prevents delivery, preserve the local work and report the exact blocker.
+
 ## Andrej Karpathy Rules
 
 ### 1. Think Before Coding

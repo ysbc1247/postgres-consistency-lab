@@ -4,6 +4,7 @@ This directory is the canonical map for architecture, implementation history, sc
 
 ## Start Here
 
+- [Complete local launch runbook](launching/README.md)
 - [Architecture overview](architecture.md)
 - [Experiment platform design](design/experiment-platform.md)
 - [Production workload model](design/production-workload-model.md)

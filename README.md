@@ -63,7 +63,9 @@ rtk make dashboard
 
 Open `http://127.0.0.1:5173` to create either the built-in complex commerce schema or an empty coexisting custom schema. The API remains loopback-only at `http://127.0.0.1:8080`. Start the same sandbox service as an MCP stdio server with `rtk make mcp`.
 
-See [docs/development.md](docs/development.md) for local development workflow.
+See the [complete local launch runbook](docs/launching/README.md) for startup,
+verification, shutdown, reset, and troubleshooting steps. See
+[docs/development.md](docs/development.md) for the broader development workflow.
 
 ## Repository Layout
 
@@ -96,6 +98,7 @@ See [docs/development.md](docs/development.md) for local development workflow.
 │   ├── adr/
 │   ├── design/
 │   ├── implementations/
+│   ├── launching/
 │   └── next-steps/
 ├── scenarios/
 │   └── lost-update.md
@@ -194,6 +197,7 @@ Every scenario must include:
 ## Documentation
 
 - [Documentation index](docs/README.md)
+- [Complete local launch runbook](docs/launching/README.md)
 - [Architecture](docs/architecture.md)
 - [Experiment platform design](docs/design/experiment-platform.md)
 - [Production workload model](docs/design/production-workload-model.md)

@@ -1,5 +1,8 @@
 # Development Workflow
 
+For the exact startup order for PostgreSQL, the API, dashboard, CLI, and MCP
+server, see the [complete local launch runbook](launching/README.md).
+
 ## Local Requirements
 
 - Docker
