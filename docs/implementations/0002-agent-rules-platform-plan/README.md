@@ -9,6 +9,8 @@ It adds:
 - a root `AGENTS.md`;
 - the exact four user-supplied Andrej Karpathy engineering rules;
 - a strict prohibition on `codex/` branch names;
+- a default branch, commit, push, and pull-request delivery contract for
+  repository-changing tasks;
 - mandatory implementation documentation rules;
 - the explicit `save` handoff protocol;
 - production-shaped lab safety boundaries;
@@ -26,11 +28,14 @@ The project is expanding from one CLI scenario into an experimentation platform.
 - create unsafe long-lived transactions;
 - lose decisions and test evidence between sessions;
 - create inconsistent branches;
+- leave completed repository changes uncommitted and unavailable for review;
 - implement features without explaining how they work.
 
 ## Goals
 
 - Make agent behavior predictable and reviewable.
+- Ensure completed repository changes reach a reviewable pull request unless
+  the user explicitly requests local-only work.
 - Require detailed documentation for every implementation.
 - Make `save` produce a complete continuation package.
 - Define a production-shaped but isolated lab architecture.
@@ -50,6 +55,28 @@ The project is expanding from one CLI scenario into an experimentation platform.
 - Branch names must never begin with `codex/`.
 - Allowed gitflow prefixes are `feat/`, `fix/`, `docs/`, `refactor/`, `test/`, `chore/`, and `experiment/`.
 - The active branch was renamed from `codex/init-go-lab` to `feat/init-go-lab`.
+
+### Repository Change Delivery
+
+A request that changes repository files authorizes the standard delivery path
+for only those task-scoped files:
+
+1. work on the required gitflow task branch;
+2. validate the completed change;
+3. stage and commit only the task files;
+4. push the branch to `origin`;
+5. open a pull request against the default branch.
+
+Completed work defaults to a ready-for-review pull request. Drafts are reserved
+for intentionally incomplete work or an explicit user request. The user can
+opt out by asking for local-only, uncommitted, unpushed, or no-PR work.
+
+This contract does not authorize merging, deployment, production or CI/CD
+changes, branch deletion, destructive Git operations, or inclusion of unrelated
+working-tree changes. The exact `save` command retains its non-publishing
+semantics unless that same message separately asks to publish. Authentication,
+validation, or branch-protection failures must be reported as blockers without
+discarding local work.
 
 ### Four Engineering Rules
 
@@ -130,6 +157,8 @@ Validation for this implementation is documentation- and repository-focused:
 - verify `AGENTS.md` contains all four supplied sections;
 - verify the old autoresearch interpretation is absent;
 - verify implementation and next-step directories exist;
+- verify the repository-change delivery contract requires branch, scoped
+  commit, push, and pull request while preserving explicit opt-outs;
 - run `git diff --check`;
 - rerun existing Go unit and integration tests to confirm documentation and cleanup did not disturb the executable project.
 
@@ -153,6 +182,9 @@ Realistic skew, indexes, functions, history tables, and query mixes matter more 
 - Hardware-specific heavy profile limits are not known yet.
 - The API and MCP schemas remain design contracts, not generated code.
 - SQL sandbox validation strategy needs an implementation decision when arbitrary SQL work begins.
+- Automatic pull-request delivery still depends on working GitHub
+  authentication, remote access, successful validation, and repository branch
+  protections.
 
 ## Next Steps
 
