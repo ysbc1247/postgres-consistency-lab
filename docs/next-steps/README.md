@@ -2,167 +2,332 @@
 
 ## Handoff Metadata
 
-- Updated: 2026-07-14 08:05:48 KST
-- Branch: `feat/init-go-lab`
-- HEAD before current uncommitted work: `8c3f451`
+- Saved: 2026-07-18 18:42:09 KST (`+09:00`)
 - Repository: `/Users/theokim/Documents/github/postgres-consistency-lab`
-- State: active implementation branch with the Go core, first scenario, local sandbox control plane, HTTP API, MCP adapter, dashboard, tests, and documentation uncommitted
+- Current checkout branch: `docs/full-stack-launch-runbook`
+- Current checkout HEAD: `2e858e5cc70b3d0185eb837cbb9867b9af364b08`
+- Branch upstream: `origin/docs/full-stack-launch-runbook`, synchronized at
+  `+0/-0`
+- Remote default branch: `origin/main` at
+  `dde0c0736dc42a8719239b14aa55dffa3b7a763b`
+- Current branch versus `origin/main`: one commit on each side because PR #4
+  was squash-merged
+- Merged pull request:
+  [#4 - docs: add complete local launch runbook](https://github.com/ysbc1247/postgres-consistency-lab/pull/4)
+- PR #4 source commit: `2e858e5`
+- PR #4 squash commit on `main`: `dde0c07`
 
-This is the current working handoff. It was updated as part of implementation 0003; it is not a `save` archive. An explicit user `save` command must refresh runtime and Git details and archive a timestamped copy under `docs/next-steps/history/`.
+The working tree was clean before this explicit `save`. The save protocol
+intentionally leaves the canonical handoff, this archived copy, and the
+documentation index uncommitted. It does not commit, push, merge, deploy, or
+delete work.
 
-## Current Project State
+## Concise Project State
 
-The repository is now a Go/PostgreSQL consistency lab with two working vertical slices:
+The repository is a Go/PostgreSQL consistency lab with two implemented vertical
+slices and one completed operational-documentation slice:
 
-1. deterministic lost-update reproduction and atomic fix;
-2. disposable production-shaped sandbox lifecycle shared by a loopback API, local dashboard, and MCP stdio server.
+1. a deterministic lost-update reproduction and atomic-update fix;
+2. a marked, disposable, production-shaped sandbox lifecycle shared by the Go
+   API, React dashboard, and MCP stdio adapter;
+3. one canonical runbook for launching, verifying, stopping, resetting, and
+   troubleshooting every local entry point.
 
-Built-in and empty custom schemas coexist. The built-in `smoke` profile is tested. The larger `local` profile is selectable and requires explicit confirmation for built-in seeding, but its actual seed time and disk footprint have not been measured.
+`origin/main` contains all three slices. The current checkout remains on the
+source branch of the squash-merged launch-runbook PR. There were no open pull
+requests after PR #4 merged.
 
 ## Completed Work
 
-### Repository Policy
+### Go Core And Lost-Update Scenario
 
-- Root `AGENTS.md` contains the four exact user-supplied Andrej Karpathy rules.
-- Branches beginning with `codex/` are prohibited.
-- Every implementation requires a detailed `docs/implementations/*/README.md`.
-- Exact `save` and `save:` messages trigger the documented handoff protocol.
-- Validation is local-only unless the user explicitly changes scope.
+- `cmd/pg-consistency-lab/main.go` composes the one-shot CLI.
+- `internal/cli/cli.go` provides scenario discovery and text/JSON output.
+- `internal/lab/service.go` owns the shared scenario execution path.
+- `internal/scenario/transaction/lostupdate/runner.go` deterministically
+  reproduces a final value of `110` instead of `120`, then demonstrates the
+  atomic strategy preserving `120`.
+- `scenarios/lost-update.md` and
+  `docs/implementations/0001-go-core-lost-update/README.md` explain the
+  invariant, concurrency flow, and evidence.
 
-### Go Core And Scenario
+### Local Sandbox Control Plane
 
-- Go 1.25 module with `pgx` and containerized Make targets.
-- CLI scenario catalog and structured text/JSON output.
-- Deterministic two-actor lost-update failure: final `110`, expected `120`, both commits succeed.
-- Atomic update fix: final `120`.
-- Unit, integration, repeatability, race, vet, and module verification paths.
+- `db/bootstrap/001_lab_control.sql` defines the required lab marker,
+  `lab_control.sandboxes`, and audit-table groundwork.
+- `internal/sandbox/manager.go`, `profile.go`, and `basic_template.go` own
+  bounded sandbox lifecycle, profile enforcement, the 11-table built-in
+  commerce schema, deterministic seeding, inspection, and cleanup.
+- `internal/api/server.go` and `cmd/pg-consistency-api/main.go` expose the
+  loopback REST API.
+- `internal/mcpserver/server.go` and `cmd/pg-consistency-mcp/main.go` expose the
+  same service through five MCP stdio tools.
+- `dashboard/` contains the React/TypeScript/Vite sandbox client.
+- `docs/implementations/0003-local-sandbox-control-plane/README.md` remains the
+  detailed implementation record.
 
-### Sandbox Control Plane
+### Launch Runbook And Delivery Policy
 
-- Idempotent database bootstrap and required lab marker.
-- `lab_control.sandboxes` registry and audit-log schema groundwork.
-- Generated, registered `lab_sbx_*` workload schemas.
-- `basic` built-in template and empty `custom` kind.
-- Shared `smoke` and `local` scale profiles.
-- Explicit confirmation guard for built-in local seeding.
-- Transactional create/delete and PostgreSQL catalog inspection.
-- Real integration cleanup that leaves no test sandboxes behind.
+PR #4 added or updated:
 
-### Built-In Schema
+- `docs/launching/README.md`: canonical launch order for PostgreSQL, API,
+  dashboard, CLI, and MCP; health checks; data-preserving shutdown; destructive
+  reset; and launch troubleshooting.
+- `README.md`, `docs/README.md`, and `docs/development.md`: links to the
+  canonical runbook.
+- `AGENTS.md`: repository-changing tasks now default to a scoped branch,
+  validation, commit, push, and ready-for-review pull request unless the user
+  explicitly opts out.
+- `docs/implementations/0002-agent-rules-platform-plan/README.md`: matching
+  documentation for the delivery contract.
 
-- 11 related tables spanning tenants, users, products, inventory, orders, items, payments, idempotency, jobs, outbox, and API request history.
-- Primary, unique, composite, partial, covering, GIN, and BRIN access paths.
-- `touch_updated_at`, `reserve_inventory`, and `claim_jobs` functions.
-- Deterministic set-based seed and sandbox-only `ANALYZE`.
+The delivery contract does not authorize merge, deployment, production or
+CI/CD changes, branch deletion, destructive Git actions, or inclusion of
+unrelated files. The exact `save` command remains a documented non-publishing
+exception.
 
-### Clients
+## Observed Validation
 
-- Go API on `127.0.0.1:8080` with health, profile, create, list, inspect, and delete endpoints.
-- Go MCP stdio server with five equivalent structured tools.
-- React/TypeScript/Vite dashboard on `127.0.0.1:5173` with sandbox kind, scale, seed, confirmation, inventory, inspection, and deletion controls.
-- Dashboard source has no remote font dependency.
+Validation was rerun during this save on 2026-07-18 KST.
 
-## Last Observed Validation
-
-- Basic smoke sandbox: 11 tables, 36 catalog index relations, 3 functions, 195,005 estimated rows.
-- One observed smoke sandbox size: 46,940,160 table relation bytes.
-- Empty custom schema coexisted with the basic schema.
-- Unconfirmed basic/local API create returned HTTP 409 and `confirmation_required`.
-- API health returned `{"status":"ok"}`.
-- Dashboard returned HTTP 200 and its `/api/v1/profiles` proxy reached the Go API.
-- Real PostgreSQL integration cleanup left `GET /api/v1/sandboxes` as `[]`.
-
-The final validation commands for the current working tree are recorded in [implementation 0003](../implementations/0003-local-sandbox-control-plane/README.md) and should be rerun after any further edit.
-
-## Current Runtime
-
-- PostgreSQL 16 Alpine: `localhost:54329`, container `pg-consistency-lab`.
-- Database/user/password: `consistency_lab` / `lab` / `lab`, sourced from `docker-compose.yml` and `.env.example`.
-- Go API: `http://127.0.0.1:8080`.
-- Dashboard: `http://127.0.0.1:5173`.
-- MCP: local stdio, started on demand.
-
-Inspect running services with:
+### Go Unit Tests
 
 ```bash
-rtk docker compose ps
-rtk curl -sS http://127.0.0.1:8080/api/v1/health
-rtk curl -sS -I http://127.0.0.1:5173/
+rtk make test
 ```
 
-## Immediate Next Implementation: Managed Lock Lab
+Result: passed for every package. Some results were served from the Go test
+cache; no package failed.
 
-Build the next narrow vertical slice on top of registered sandboxes.
+### Real PostgreSQL Integration Tests
 
-### 1. Managed Transaction Actors
-
-- Actor identity, sandbox ownership, purpose, backend PID, isolation level, state, start time, and TTL.
-- Dedicated PostgreSQL connection per active actor.
-- Session-level `statement_timeout`, `lock_timeout`, and `idle_in_transaction_session_timeout` derived from the selected profile.
-- Begin, bounded execute, commit, rollback, close, and automatic expiry.
-
-Verify with real PostgreSQL that abandoned actors roll back and release their connection before their TTL budget expires.
-
-### 2. Deterministic Blocking And Observation
-
-- Start one actor, update a known row, and deliberately hold the transaction.
-- Start a second actor against the same row with a deterministic readiness barrier.
-- Read real `pg_stat_activity` and `pg_locks` state and map database PIDs back to registered actor handles.
-- Return blocker, blocked actor, lock mode, query age, wait age, and transaction age.
-
-Verify that the graph identifies the expected handles and clears immediately after rollback.
-
-### 3. Audit And Emergency Stop
-
-- Write every API and MCP mutation to `lab_control.audit_log` with source, parameters, timing, outcome, and errors.
-- Cancel only registered lab-owned backends.
-- Roll back all managed actors and cancel active lab runs through one emergency operation.
-- Never terminate an unknown PID.
-
-Verify with an unrelated PostgreSQL connection that emergency stop leaves it untouched.
-
-### 4. Shared Adapters
-
-- Add the smallest HTTP actor/lock/emergency endpoints.
-- Add SSE for actor and lock state changes.
-- Add equivalent MCP tools over the same actor service.
-- Extend the dashboard with visible actor cards and a blocker chain.
-
-Verify cross-adapter ownership: create through HTTP, inspect/rollback through MCP, and observe the same result in the dashboard/API snapshot.
-
-## Deferred Work
-
-1. Measure `local` profile seed time, disk size, and planner behavior.
-2. Async seed/workload run lifecycle with progress and cancellation.
-3. Typed custom table, index, and function operations.
-4. Bounded custom SQL after parsing, qualification, result caps, audit, and cancellation exist.
-5. DAU and traffic-shape generator.
-6. Query/Index/Function Labs and `pg_stat_statements` evidence.
-7. Deadlock, queue, outbox, idempotency, and hot-row scenarios.
-8. Markdown benchmark report generation.
-
-## Known Risks And Gaps
-
-- Audit table exists but mutations do not write it yet.
-- Profile actor/worker/duration limits are metadata until their services exist.
-- Sandbox creation is synchronous and holds one transaction through seeding.
-- The local profile is guarded but unmeasured.
-- Deleting an already deleted sandbox returns not found rather than success.
-- No active-actor protection exists around sandbox deletion yet.
-- API security currently depends on loopback binding; there is no authentication.
-- MCP protocol tests use a fake service while real PostgreSQL behavior is tested at the shared manager boundary; a combined MCP-to-database test remains.
-
-## Resume Commands
+The normal `make test-integration` prerequisite was bypassed because the
+already-running PostgreSQL container has an empty `/bootstrap` bind mount. The
+database marker was independently verified before testing.
 
 ```bash
-rtk git status --short --branch
-rtk make bootstrap
-rtk make test
-rtk make test-integration
+rtk docker run --rm --add-host=host.docker.internal:host-gateway \
+  -e DATABASE_URL="postgres://lab:lab@host.docker.internal:54329/consistency_lab?sslmode=disable" \
+  -v "pg-consistency-lab-go-mod:/go/pkg/mod" \
+  -v "pg-consistency-lab-go-build:/root/.cache/go-build" \
+  -v "$PWD:/workspace" -w /workspace golang:1.25-alpine \
+  go test -count=1 -tags=integration ./...
+```
+
+Result: passed without the test cache. The real sandbox integration package
+completed in approximately 2.0 seconds. A post-test database query confirmed
+the lab marker is present and the sandbox registry contains zero rows, so the
+integration cleanup completed.
+
+### Dashboard Build
+
+```bash
 rtk make dashboard-build
 ```
 
-Start the local clients in separate terminals:
+Result: passed. `npm ci` installed 24 packages, reported zero vulnerabilities,
+TypeScript compiled, and Vite produced the production bundle.
+
+### Documentation And Runtime Checks
+
+- PR #4 is `MERGED`; no open PR remained after the merge.
+- PostgreSQL reports healthy through Docker Compose.
+- `public.pg_consistency_lab_marker` contains the required lab marker.
+- The dashboard root returned HTTP 200.
+- The API health endpoint was unreachable because the API process is stopped.
+- The dashboard `/api/v1/profiles` proxy returned HTTP 502 for the same reason.
+- `/bootstrap` inside the long-running PostgreSQL container was empty even
+  though the host file `db/bootstrap/001_lab_control.sql` exists.
+
+These results prove the current code passes unit, real-database integration, and
+dashboard build validation against the existing marked database. They do not
+prove that the current container can rerun the normal bootstrap target until
+its bind mount is repaired, that the unmeasured `local` profile is safe for
+routine use, or that the API/dashboard/MCP adapters have production security.
+
+## Current Services And Credentials
+
+### Running
+
+- PostgreSQL 16 Alpine:
+  - container: `pg-consistency-lab`
+  - container ID observed: `6ec9a758c16f`
+  - address: `localhost:54329`
+  - state: healthy
+  - database: `consistency_lab`
+  - user/password: `lab` / `lab`
+  - marker: present
+  - registered sandboxes after validation: `0`
+- Dashboard:
+  - container: `dreamy_archimedes`
+  - container ID observed: `7cc3cb4776fa`
+  - address: `http://127.0.0.1:5173`
+  - root response: HTTP 200
+  - API proxy response while API is stopped: HTTP 502
+
+### Not Running
+
+- Go API at `http://127.0.0.1:8080`
+- MCP stdio server
+- Scenario CLI process
+
+Credentials and default ports are sourced from `docker-compose.yml`,
+`.env.example`, and the Makefile `DATABASE_URL` default. They are local lab
+credentials, not production credentials.
+
+## Uncommitted, Staged, And Untracked Changes
+
+Before this save:
+
+- staged files: none;
+- unstaged tracked files: none;
+- untracked files: none.
+
+After this save, the expected worktree is:
+
+- unstaged modified: `docs/README.md`;
+- unstaged modified: `docs/next-steps/README.md`;
+- untracked:
+  `docs/next-steps/history/2026-07-18-1842-launch-runbook-merged.md`;
+- staged files: none.
+
+These handoff files must be preserved. Do not discard them when realigning the
+checkout with `origin/main`.
+
+## Decisions And Reasoning
+
+1. **Keep one canonical launch runbook.** Startup instructions had been spread
+   across the root README, development guide, implementation record, and
+   next-steps file. `docs/launching/README.md` now owns the complete procedure;
+   shorter documents link to it.
+2. **Deliver repository changes through PRs by default.** Requiring a task
+   branch without requiring commit, push, and PR allowed completed work to
+   remain local and invisible to review. The new rule closes that gap while
+   retaining explicit opt-outs.
+3. **Keep merge authorization separate.** Publishing a reviewable branch is a
+   routine delivery step. Merging changes shared repository state and still
+   requires a direct user request.
+4. **Preserve the running PostgreSQL volume.** The empty `/bootstrap` mount is
+   repairable by recreating the container without `-v`. This save did not
+   disrupt the four-day-old container or delete its data merely to validate
+   documentation.
+5. **Use the verified marked database for integration evidence.** The uncached
+   integration suite exercised real PostgreSQL while bypassing only the broken
+   bootstrap prerequisite. The handoff records exactly what this does and does
+   not prove.
+
+## Known Bugs, Risks, And Incomplete Areas
+
+### Immediate Operational Issues
+
+- The PostgreSQL container sees an empty `/bootstrap` directory. A normal
+  `make bootstrap`, `make api`, `make run`, `make mcp`, or
+  `make test-integration` will fail at the SQL-file step until the container is
+  safely recreated or Docker Desktop file sharing is repaired.
+- The dashboard is running without the API, so its proxied data requests return
+  HTTP 502.
+- The current checkout is the merged PR source branch, not `main`; it and
+  `origin/main` diverge by one commit each because GitHub squash-merged PR #4.
+- The save handoff changes are intentionally uncommitted and must be moved onto
+  a fresh branch based on `origin/main` without being discarded.
+
+### Platform Gaps
+
+- `lab_control.audit_log` exists but lifecycle mutations do not write it.
+- Managed actors, session TTLs, session timeouts, lock graphs, SSE, and
+  emergency stop are not implemented.
+- Profile worker, actor, and duration limits remain metadata until their
+  services exist.
+- Sandbox creation is synchronous and holds one transaction through seeding.
+- The guarded `local` profile has not been seeded or measured for time, disk,
+  or planner behavior.
+- Deleting an already deleted sandbox returns not found rather than idempotent
+  success.
+- Sandbox deletion has no active-actor protection.
+- API security depends on loopback binding; there is no authentication.
+- MCP transport tests use a fake service while real PostgreSQL behavior is
+  verified at the shared manager boundary; an end-to-end MCP-to-database test
+  remains.
+
+## Exact Next Tasks In Priority Order
+
+1. Preserve and publish this save handoff on a fresh `docs/` branch based on
+   `origin/main`. Do not lose the three uncommitted handoff/index files.
+2. When it is safe to restart PostgreSQL, recreate only its container without
+   deleting the named volume, verify `/bootstrap/001_lab_control.sql`, and rerun
+   `make bootstrap`.
+3. Start the Managed Lock Lab on a fresh `feat/` branch from updated `main`:
+   registered transaction actors with owner, purpose, backend PID, isolation,
+   state, TTL, and cancellation context.
+4. Apply profile-bounded `statement_timeout`, `lock_timeout`, and
+   `idle_in_transaction_session_timeout` to every managed connection.
+5. Add deterministic blocker/blocked orchestration and map real
+   `pg_stat_activity`/`pg_locks` evidence back to actor handles.
+6. Write mutation audit records and implement emergency stop that rolls back
+   managed actors and never touches an unregistered backend PID.
+7. Expose the smallest shared HTTP, SSE, MCP, and dashboard slice over the same
+   actor/lock services.
+8. Validate with uncached real PostgreSQL integration tests, targeted race
+   coverage, adapter tests, dashboard build, and a new
+   `docs/implementations/0004-*/README.md`.
+
+## Exact Resume Commands
+
+Inspect the saved state:
+
+```bash
+rtk git status --short --branch
+rtk git diff -- docs/README.md docs/next-steps/README.md
+rtk git fetch origin --prune
+rtk git rev-list --left-right --count HEAD...origin/main
+```
+
+Safely move the uncommitted handoff onto a fresh branch based on merged `main`:
+
+```bash
+rtk git stash push --include-untracked -m "save handoff 2026-07-18"
+rtk git switch -c docs/save-handoff-2026-07-18 origin/main
+rtk git stash apply
+rtk git status --short --branch
+```
+
+Keep the stash until the handoff diff is verified and delivered. Follow
+`AGENTS.md` to validate, commit, push, and open the handoff PR.
+
+Repair the bootstrap mount later, without deleting the data volume:
+
+```bash
+rtk docker compose up -d --wait --force-recreate postgres
+rtk docker compose exec -T postgres ls -la /bootstrap
+rtk make bootstrap
+```
+
+If `/bootstrap` is still empty, verify Docker Desktop repository-path sharing
+before retrying.
+
+## Exact Validation Commands
+
+```bash
+rtk make test
+rtk make test-integration
+rtk make dashboard-build
+rtk git diff --check
+```
+
+For an explicitly uncached real-database run:
+
+```bash
+rtk docker run --rm --add-host=host.docker.internal:host-gateway \
+  -e DATABASE_URL="postgres://lab:lab@host.docker.internal:54329/consistency_lab?sslmode=disable" \
+  -v "pg-consistency-lab-go-mod:/go/pkg/mod" \
+  -v "pg-consistency-lab-go-build:/root/.cache/go-build" \
+  -v "$PWD:/workspace" -w /workspace golang:1.25-alpine \
+  go test -count=1 -tags=integration ./...
+```
+
+## Exact Service Commands
+
+Start the clients in separate terminals after bootstrap is repaired:
 
 ```bash
 rtk make api
@@ -170,13 +335,28 @@ rtk make dashboard
 rtk make mcp
 ```
 
-Stop the API and dashboard with `Ctrl-C`. Stop PostgreSQL without deleting its volume:
+Verify:
+
+```bash
+rtk docker compose ps
+rtk curl -fsS http://127.0.0.1:8080/api/v1/health
+rtk curl -fsS http://127.0.0.1:5173/api/v1/profiles
+```
+
+Stop the currently running dashboard container if its owning terminal is not
+available:
+
+```bash
+rtk docker stop dreamy_archimedes
+```
+
+Stop PostgreSQL while preserving data:
 
 ```bash
 rtk docker compose stop postgres
 ```
 
-Only remove the database volume when intentionally resetting all lab data:
+Delete all local database data only when explicitly intended:
 
 ```bash
 rtk make clean
@@ -185,5 +365,5 @@ rtk make clean
 ## Ready-To-Paste Next Session Prompt
 
 ```text
-Read AGENTS.md, docs/implementations/0003-local-sandbox-control-plane/README.md, and docs/next-steps/README.md completely. Continue on the current non-codex gitflow branch. Implement the Managed Lock Lab vertical slice: registered transaction actors with profile-bounded session timeouts and TTL cleanup, deterministic blocker/blocked orchestration, real pg_stat_activity/pg_locks observation, audit writes, and an emergency stop that touches only lab-owned sessions. Expose the same service through minimal HTTP, SSE, MCP, and dashboard controls. Use real PostgreSQL integration tests and local-only validation. Create the next detailed docs/implementations README and update affected architecture/scenario/development docs.
+Read AGENTS.md, docs/launching/README.md, docs/implementations/0002-agent-rules-platform-plan/README.md, docs/implementations/0003-local-sandbox-control-plane/README.md, and docs/next-steps/README.md completely. The current checkout is docs/full-stack-launch-runbook at 2e858e5; PR #4 was squash-merged into origin/main at dde0c07. Preserve the uncommitted save changes in docs/README.md, docs/next-steps/README.md, and docs/next-steps/history/2026-07-18-1842-launch-runbook-merged.md. First move those changes safely onto a fresh docs branch based on origin/main, validate them, and deliver the handoff PR without merging it unless explicitly asked. Then repair the empty PostgreSQL /bootstrap bind mount by recreating only the container without deleting its volume, and verify make bootstrap. The next implementation is the Managed Lock Lab: profile-bounded managed transaction actors with TTL/session timeouts, deterministic blocker and blocked orchestration, real pg_stat_activity/pg_locks mapping, mutation audit, and an emergency stop that only affects registered lab sessions. Expose the same services through minimal HTTP, SSE, MCP, and dashboard controls, use uncached real PostgreSQL integration and race coverage, and create docs/implementations/0004-*/README.md with exact observed results.
 ```

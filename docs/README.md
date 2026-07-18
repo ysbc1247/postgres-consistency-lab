@@ -41,3 +41,5 @@ docs/implementations/<sequence>-<implementation-slug>/README.md
 ## Session Handoffs
 
 `next-steps/README.md` is the current canonical handoff. When the user invokes `save`, the agent must update it and archive the same snapshot under `next-steps/history/`.
+
+- [2026-07-18 18:42 KST - Launch runbook merged](next-steps/history/2026-07-18-1842-launch-runbook-merged.md)
