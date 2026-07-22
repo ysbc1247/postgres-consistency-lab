@@ -2,10 +2,11 @@
 
 ## Status
 
-Implemented on `feat/interactive-experiment-platform` on 2026-07-22 KST. This
-record describes the delivered shared runtime, all 16 executable catalog
-scenarios, transaction composer, HTTP/SSE and MCP adapters, CLI, React
-dashboard, and observed local PostgreSQL 16 behavior.
+Merged into `main` by PR #6 as commit
+`5354ea71eb7b71f9cc837527c76de2df260c09a4` on 2026-07-22 KST. This record
+describes the delivered shared runtime, all 16 executable catalog scenarios,
+transaction composer, HTTP/SSE and MCP adapters, CLI, React dashboard, and
+observed local PostgreSQL 16 behavior.
 
 ## Problem And Production Motivation
 
@@ -479,6 +480,32 @@ ran, and composer artifacts included unrelated global actor edges. Lifecycle
 tests now use a high shared-counter ceiling plus a dedicated 1-byte WAL-stop
 run, and composer snapshots filter to exact composition actor IDs. The repeated
 uncached suite then passed.
+
+### Save-Time Validation On Merged Main
+
+The 2026-07-22 10:45 KST handoff reran validation against the exact squash-
+merged `main` tree:
+
+- `make test` passed;
+- uncached `go test -count=1 -tags=integration ./...` passed; actor 7.806 s,
+  API 0.357 s, CLI 0.245 s, composer 5.683 s, control 0.073 s, lab 0.402 s,
+  MCP 7.568 s, platform 6.157 s, Query Lab 0.491 s, sandbox 5.907 s,
+  scenario execution 3.188 s, and workload 11.860 s;
+- dashboard type checking passed;
+- Vitest passed 2 files and 4 tests;
+- the production build passed with 30 modules, 13.79 kB CSS (4.01 kB gzip),
+  and 261.44 kB JavaScript (75.38 kB gzip);
+- `go vet ./...` and `go mod verify` passed;
+- the post-suite database audit found two preserved ready sandboxes, zero
+  active experiments, actors, workloads, scenario fixture tables, and
+  `pcl/%` PostgreSQL backends;
+- the API health endpoint and dashboard proxy both passed at final inspection.
+
+One dashboard proxy request initially returned HTTP 502 while Vite recorded a
+Docker host-route `ETIMEDOUT`. Direct API and dashboard-container-to-API health
+requests succeeded, and the immediate dashboard proxy retry and final check
+both passed. This is recorded as a transient local runtime observation, not a
+reproduced application failure.
 
 ## What The Results Do Not Prove
 
