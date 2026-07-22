@@ -15,6 +15,7 @@ import (
 	"github.com/ysbc1247/postgres-consistency-lab/internal/querylab"
 	"github.com/ysbc1247/postgres-consistency-lab/internal/sandbox"
 	scenarioexecution "github.com/ysbc1247/postgres-consistency-lab/internal/scenario/execution"
+	"github.com/ysbc1247/postgres-consistency-lab/internal/visualization"
 	"github.com/ysbc1247/postgres-consistency-lab/internal/workload"
 )
 
@@ -23,17 +24,18 @@ var ErrExperimentNotCancellable = errors.New("experiment does not have a cancell
 var ErrEmergencyStopInProgress = errors.New("emergency stop cleanup is in progress")
 
 type Runtime struct {
-	Pool       *pgxpool.Pool
-	Sandboxes  *sandbox.Manager
-	Control    *control.Store
-	Actors     *actor.Manager
-	Monitoring *monitoring.Service
-	Workloads  *workload.Manager
-	Queries    *querylab.Service
-	Scenarios  *scenarioexecution.Manager
-	Composer   *composer.Manager
-	mu         sync.RWMutex
-	stopping   atomic.Bool
+	Pool          *pgxpool.Pool
+	Sandboxes     *sandbox.Manager
+	Control       *control.Store
+	Actors        *actor.Manager
+	Monitoring    *monitoring.Service
+	Workloads     *workload.Manager
+	Queries       *querylab.Service
+	Scenarios     *scenarioexecution.Manager
+	Composer      *composer.Manager
+	Visualization *visualization.Service
+	mu            sync.RWMutex
+	stopping      atomic.Bool
 }
 
 func New(pool *pgxpool.Pool) *Runtime {
@@ -45,9 +47,11 @@ func New(pool *pgxpool.Pool) *Runtime {
 	queries := querylab.NewService(pool, sandboxes, store, observations)
 	scenarios := scenarioexecution.NewManager(pool, sandboxes, store)
 	compositions := composer.NewManager(pool, sandboxes, actors, store)
+	visualizations := visualization.NewService(pool, store, workloads, observations)
 	return &Runtime{
 		Pool: pool, Sandboxes: sandboxes, Control: store, Actors: actors,
 		Monitoring: observations, Workloads: workloads, Queries: queries, Scenarios: scenarios, Composer: compositions,
+		Visualization: visualizations,
 	}
 }
 

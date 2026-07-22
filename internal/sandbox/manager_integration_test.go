@@ -79,6 +79,19 @@ func TestBasicAndCustomSandboxesCoexist(t *testing.T) {
 	if basicSummary.EstimatedRows < 190_000 {
 		t.Fatalf("basic estimated rows = %d, want at least 190000", basicSummary.EstimatedRows)
 	}
+	topology, err := manager.InspectTopology(ctx, basic.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(topology.Tables) != 11 || len(topology.Columns) == 0 || len(topology.Indexes) < 20 {
+		t.Fatalf("incomplete basic topology: tables=%d columns=%d indexes=%d", len(topology.Tables), len(topology.Columns), len(topology.Indexes))
+	}
+	if len(topology.ForeignKeys) == 0 || len(topology.Functions) != 3 || len(topology.Triggers) != 2 {
+		t.Fatalf("incomplete relationship topology: foreignKeys=%d functions=%d triggers=%d", len(topology.ForeignKeys), len(topology.Functions), len(topology.Triggers))
+	}
+	if !hasTopologyCategory(topology.Tables, "queue") || !hasTopologyCategory(topology.Tables, "outbox") {
+		t.Fatalf("queue/outbox categories missing from topology: %#v", topology.Tables)
+	}
 
 	listed, err := manager.List(ctx)
 	if err != nil {
@@ -87,6 +100,15 @@ func TestBasicAndCustomSandboxesCoexist(t *testing.T) {
 	if !containsSandbox(listed, custom.ID) || !containsSandbox(listed, basic.ID) {
 		t.Fatalf("created sandboxes are missing from list: %+v", listed)
 	}
+}
+
+func hasTopologyCategory(tables []sandbox.TopologyTable, category string) bool {
+	for _, table := range tables {
+		if table.Category == category {
+			return true
+		}
+	}
+	return false
 }
 
 func containsSandbox(sandboxes []sandbox.Sandbox, id string) bool {

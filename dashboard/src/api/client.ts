@@ -1,6 +1,6 @@
 import type {
   Actor, ActorOperation, Artifact, CompositionRequest, Experiment, Health, LockSnapshot, MonitoringSnapshot, Profile, QueryRequest,
-  QueryResult, Sandbox, SandboxKind, Scenario, SchemaSummary, WorkloadConfig, WorkloadPreset, WorkloadRun,
+  ExperimentReplay, QueryResult, Sandbox, SandboxKind, SandboxTopology, Scenario, SchemaSummary, WorkloadConfig, WorkloadPreset, WorkloadRun,
 } from '../domain'
 
 interface APIErrorPayload { error?: { code?: string; message?: string } }
@@ -29,6 +29,7 @@ export const api = {
   sandboxes: () => request<Sandbox[]>('/api/v1/sandboxes'),
   createSandbox: (input: CreateSandboxInput) => request<Sandbox>('/api/v1/sandboxes', { method: 'POST', body: JSON.stringify(input) }),
   inspectSandbox: (id: string) => request<SchemaSummary>(`/api/v1/sandboxes/${id}/schema`),
+  topology: (id: string) => request<SandboxTopology>(`/api/v1/sandboxes/${id}/topology`),
   deleteSandbox: (id: string) => request<void>(`/api/v1/sandboxes/${id}`, { method: 'DELETE' }),
   actors: (sandboxId?: string) => request<Actor[]>(`/api/v1/actors${sandboxId ? `?sandboxId=${encodeURIComponent(sandboxId)}` : ''}`),
   openActor: (input: { sandboxId: string; displayName: string; role: string; isolation: string; ttlSeconds: number }) => request<Actor>('/api/v1/actors', { method: 'POST', body: JSON.stringify(input) }),
@@ -52,5 +53,6 @@ export const api = {
   experiments: (sandboxId?: string) => request<Experiment[]>(`/api/v1/experiments${sandboxId ? `?sandboxId=${encodeURIComponent(sandboxId)}` : ''}`),
   cancelExperiment: (id: string, reason = 'dashboard request') => request<Experiment>(`/api/v1/experiments/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   artifacts: (id: string) => request<Artifact[]>(`/api/v1/experiments/${id}/artifacts`),
+  replay: (id: string) => request<ExperimentReplay>(`/api/v1/experiments/${id}/replay`),
   emergencyStop: () => request('/api/v1/emergency-stop', { method: 'POST' }),
 }

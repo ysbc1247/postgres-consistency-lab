@@ -60,6 +60,62 @@ type SchemaSummary struct {
 	TotalBytes    int64  `json:"totalBytes"`
 }
 
+type TopologyColumn struct {
+	Table      string `json:"table"`
+	Name       string `json:"name"`
+	DataType   string `json:"dataType"`
+	Nullable   bool   `json:"nullable"`
+	PrimaryKey bool   `json:"primaryKey"`
+}
+
+type TopologyTable struct {
+	Name          string `json:"name"`
+	Category      string `json:"category"`
+	EstimatedRows int64  `json:"estimatedRows"`
+	HeapBytes     int64  `json:"heapBytes"`
+	IndexBytes    int64  `json:"indexBytes"`
+	ToastBytes    int64  `json:"toastBytes"`
+	TotalBytes    int64  `json:"totalBytes"`
+}
+
+type TopologyForeignKey struct {
+	Name       string `json:"name"`
+	FromTable  string `json:"fromTable"`
+	ToTable    string `json:"toTable"`
+	Definition string `json:"definition"`
+}
+
+type TopologyIndex struct {
+	Name       string `json:"name"`
+	Table      string `json:"table"`
+	Definition string `json:"definition"`
+	SizeBytes  int64  `json:"sizeBytes"`
+}
+
+type TopologyFunction struct {
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
+	Result    string `json:"result"`
+}
+
+type TopologyTrigger struct {
+	Name     string `json:"name"`
+	Table    string `json:"table"`
+	Function string `json:"function"`
+}
+
+type Topology struct {
+	CollectedAt time.Time            `json:"collectedAt"`
+	SandboxID   string               `json:"sandboxId"`
+	SchemaName  string               `json:"schemaName"`
+	Tables      []TopologyTable      `json:"tables"`
+	Columns     []TopologyColumn     `json:"columns"`
+	ForeignKeys []TopologyForeignKey `json:"foreignKeys"`
+	Indexes     []TopologyIndex      `json:"indexes"`
+	Functions   []TopologyFunction   `json:"functions"`
+	Triggers    []TopologyTrigger    `json:"triggers"`
+}
+
 type Manager struct {
 	pool *pgxpool.Pool
 }
@@ -280,6 +336,186 @@ func (manager *Manager) InspectSchema(ctx context.Context, id string) (SchemaSum
 		return SchemaSummary{}, fmt.Errorf("inspect sandbox functions: %w", err)
 	}
 	return summary, nil
+}
+
+// InspectTopology returns a bounded, sandbox-scoped catalog graph. It is a
+// visualization contract, not a general database-modeling API.
+func (manager *Manager) InspectTopology(ctx context.Context, id string) (Topology, error) {
+	sbx, err := manager.Get(ctx, id)
+	if err != nil {
+		return Topology{}, err
+	}
+	topology := Topology{
+		CollectedAt: time.Now(), SandboxID: id, SchemaName: sbx.SchemaName,
+		Tables: make([]TopologyTable, 0), Columns: make([]TopologyColumn, 0),
+		ForeignKeys: make([]TopologyForeignKey, 0), Indexes: make([]TopologyIndex, 0),
+		Functions: make([]TopologyFunction, 0), Triggers: make([]TopologyTrigger, 0),
+	}
+
+	rows, err := manager.pool.Query(ctx, `
+		select c.relname, c.reltuples::bigint, pg_relation_size(c.oid),
+			pg_indexes_size(c.oid),
+			case when c.reltoastrelid = 0 then 0 else pg_total_relation_size(c.reltoastrelid) end,
+			pg_total_relation_size(c.oid)
+		from pg_class c
+		join pg_namespace n on n.oid = c.relnamespace
+		where n.nspname = $1 and c.relkind in ('r', 'p')
+		order by c.relname limit 128
+	`, sbx.SchemaName)
+	if err != nil {
+		return Topology{}, fmt.Errorf("inspect topology tables: %w", err)
+	}
+	for rows.Next() {
+		var item TopologyTable
+		if err := rows.Scan(&item.Name, &item.EstimatedRows, &item.HeapBytes, &item.IndexBytes, &item.ToastBytes, &item.TotalBytes); err != nil {
+			rows.Close()
+			return Topology{}, err
+		}
+		item.Category = topologyCategory(item.Name)
+		topology.Tables = append(topology.Tables, item)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return Topology{}, err
+	}
+	rows.Close()
+
+	rows, err = manager.pool.Query(ctx, `
+		select c.relname, a.attname, format_type(a.atttypid, a.atttypmod), not a.attnotnull,
+			exists (
+				select 1 from pg_constraint p
+				where p.conrelid = c.oid and p.contype = 'p' and a.attnum = any(p.conkey)
+			)
+		from pg_attribute a
+		join pg_class c on c.oid = a.attrelid
+		join pg_namespace n on n.oid = c.relnamespace
+		where n.nspname = $1 and c.relkind in ('r', 'p') and a.attnum > 0 and not a.attisdropped
+		order by c.relname, a.attnum limit 1024
+	`, sbx.SchemaName)
+	if err != nil {
+		return Topology{}, fmt.Errorf("inspect topology columns: %w", err)
+	}
+	for rows.Next() {
+		var item TopologyColumn
+		if err := rows.Scan(&item.Table, &item.Name, &item.DataType, &item.Nullable, &item.PrimaryKey); err != nil {
+			rows.Close()
+			return Topology{}, err
+		}
+		topology.Columns = append(topology.Columns, item)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return Topology{}, err
+	}
+	rows.Close()
+
+	rows, err = manager.pool.Query(ctx, `
+		select con.conname, source.relname, target.relname, pg_get_constraintdef(con.oid, true)
+		from pg_constraint con
+		join pg_class source on source.oid = con.conrelid
+		join pg_namespace n on n.oid = source.relnamespace
+		join pg_class target on target.oid = con.confrelid
+		where n.nspname = $1 and con.contype = 'f'
+		order by source.relname, con.conname limit 256
+	`, sbx.SchemaName)
+	if err != nil {
+		return Topology{}, fmt.Errorf("inspect topology foreign keys: %w", err)
+	}
+	for rows.Next() {
+		var item TopologyForeignKey
+		if err := rows.Scan(&item.Name, &item.FromTable, &item.ToTable, &item.Definition); err != nil {
+			rows.Close()
+			return Topology{}, err
+		}
+		topology.ForeignKeys = append(topology.ForeignKeys, item)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return Topology{}, err
+	}
+	rows.Close()
+
+	rows, err = manager.pool.Query(ctx, `
+		select i.indexname, i.tablename, i.indexdef, pg_relation_size(c.oid)
+		from pg_indexes i
+		join pg_namespace n on n.nspname = i.schemaname
+		join pg_class c on c.relnamespace = n.oid and c.relname = i.indexname
+		where i.schemaname = $1 order by i.tablename, i.indexname limit 512
+	`, sbx.SchemaName)
+	if err != nil {
+		return Topology{}, fmt.Errorf("inspect topology indexes: %w", err)
+	}
+	for rows.Next() {
+		var item TopologyIndex
+		if err := rows.Scan(&item.Name, &item.Table, &item.Definition, &item.SizeBytes); err != nil {
+			rows.Close()
+			return Topology{}, err
+		}
+		topology.Indexes = append(topology.Indexes, item)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return Topology{}, err
+	}
+	rows.Close()
+
+	rows, err = manager.pool.Query(ctx, `
+		select p.proname, pg_get_function_arguments(p.oid), pg_get_function_result(p.oid)
+		from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+		where n.nspname = $1 order by p.proname limit 128
+	`, sbx.SchemaName)
+	if err != nil {
+		return Topology{}, fmt.Errorf("inspect topology functions: %w", err)
+	}
+	for rows.Next() {
+		var item TopologyFunction
+		if err := rows.Scan(&item.Name, &item.Arguments, &item.Result); err != nil {
+			rows.Close()
+			return Topology{}, err
+		}
+		topology.Functions = append(topology.Functions, item)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return Topology{}, err
+	}
+	rows.Close()
+
+	rows, err = manager.pool.Query(ctx, `
+		select t.tgname, c.relname, pn.nspname || '.' || p.proname
+		from pg_trigger t
+		join pg_class c on c.oid = t.tgrelid
+		join pg_namespace n on n.oid = c.relnamespace
+		join pg_proc p on p.oid = t.tgfoid
+		join pg_namespace pn on pn.oid = p.pronamespace
+		where n.nspname = $1 and not t.tgisinternal
+		order by c.relname, t.tgname limit 256
+	`, sbx.SchemaName)
+	if err != nil {
+		return Topology{}, fmt.Errorf("inspect topology triggers: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var item TopologyTrigger
+		if err := rows.Scan(&item.Name, &item.Table, &item.Function); err != nil {
+			return Topology{}, err
+		}
+		topology.Triggers = append(topology.Triggers, item)
+	}
+	return topology, rows.Err()
+}
+
+func topologyCategory(name string) string {
+	switch name {
+	case "job_queue":
+		return "queue"
+	case "outbox_events":
+		return "outbox"
+	case "idempotency_keys":
+		return "ledger"
+	default:
+		return "table"
+	}
 }
 
 type rowScanner interface {

@@ -201,6 +201,35 @@ func (store *Store) eventsAfter(ctx context.Context, afterID int64) ([]Event, er
 	return events, rows.Err()
 }
 
+// ListExperimentEvents returns a bounded chronological replay for one
+// experiment. It deliberately excludes unrelated global events so historical
+// visualization cannot accidentally mix concurrent lab activity.
+func (store *Store) ListExperimentEvents(ctx context.Context, experimentID string, limit int) ([]Event, error) {
+	if limit <= 0 || limit > maxReplayEvents {
+		limit = maxReplayEvents
+	}
+	rows, err := store.pool.Query(ctx, `
+		select event_id, coalesce(experiment_id, ''), coalesce(sandbox_id, ''), event_type, payload, occurred_at
+		from lab_control.experiment_events
+		where experiment_id = $1
+		order by event_id
+		limit $2
+	`, experimentID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("load experiment event replay: %w", err)
+	}
+	defer rows.Close()
+	events := make([]Event, 0)
+	for rows.Next() {
+		var event Event
+		if err := rows.Scan(&event.ID, &event.ExperimentID, &event.SandboxID, &event.Type, &event.Payload, &event.OccurredAt); err != nil {
+			return nil, fmt.Errorf("scan experiment event replay: %w", err)
+		}
+		events = append(events, event)
+	}
+	return events, rows.Err()
+}
+
 func (store *Store) CreateExperiment(ctx context.Context, experiment Experiment) (Experiment, error) {
 	if experiment.ID == "" {
 		id, err := NewID("exp")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -78,6 +79,8 @@ type TableStat struct {
 	Schema          string     `json:"schema"`
 	Name            string     `json:"name"`
 	TableBytes      int64      `json:"tableBytes"`
+	IndexBytes      int64      `json:"indexBytes"`
+	ToastBytes      int64      `json:"toastBytes"`
 	TotalBytes      int64      `json:"totalBytes"`
 	EstimatedRows   int64      `json:"estimatedRows"`
 	LiveRows        int64      `json:"liveRows"`
@@ -95,15 +98,32 @@ type TableStat struct {
 }
 
 type IndexStat struct {
-	Schema          string `json:"schema"`
-	Table           string `json:"table"`
-	Name            string `json:"name"`
-	Definition      string `json:"definition"`
-	SizeBytes       int64  `json:"sizeBytes"`
-	Scans           int64  `json:"scans"`
-	TuplesRead      int64  `json:"tuplesRead"`
-	TuplesFetched   int64  `json:"tuplesFetched"`
-	ConstraintOwned bool   `json:"constraintOwned"`
+	Schema          string   `json:"schema"`
+	Table           string   `json:"table"`
+	Name            string   `json:"name"`
+	Definition      string   `json:"definition"`
+	SizeBytes       int64    `json:"sizeBytes"`
+	Scans           int64    `json:"scans"`
+	TuplesRead      int64    `json:"tuplesRead"`
+	TuplesFetched   int64    `json:"tuplesFetched"`
+	ConstraintOwned bool     `json:"constraintOwned"`
+	Unique          bool     `json:"unique"`
+	Primary         bool     `json:"primary"`
+	Valid           bool     `json:"valid"`
+	Predicate       string   `json:"predicate,omitempty"`
+	KeyColumns      []string `json:"keyColumns"`
+	IncludedColumns []string `json:"includedColumns"`
+}
+
+type StateCount struct {
+	State string `json:"state"`
+	Count int    `json:"count"`
+}
+
+type WaitEventCount struct {
+	Type  string `json:"type"`
+	Event string `json:"event"`
+	Count int    `json:"count"`
 }
 
 type FunctionStat struct {
@@ -141,18 +161,23 @@ type Progress struct {
 }
 
 type Snapshot struct {
-	CollectedAt time.Time          `json:"collectedAt"`
-	Semantics   map[string]string  `json:"semantics"`
-	Instance    Instance           `json:"instance"`
-	Counters    Counters           `json:"counters"`
-	Rates       Rates              `json:"rates"`
-	Locks       actor.LockSnapshot `json:"locks"`
-	TopQueries  []QueryStat        `json:"topQueries"`
-	Tables      []TableStat        `json:"tables"`
-	Indexes     []IndexStat        `json:"indexes"`
-	Functions   []FunctionStat     `json:"functions"`
-	Triggers    []TriggerStat      `json:"triggers"`
-	Progress    []Progress         `json:"progress"`
+	CollectedAt        time.Time          `json:"collectedAt"`
+	PostgreSQLVersion  string             `json:"postgresqlVersion"`
+	SamplingIntervalMS int64              `json:"samplingIntervalMs"`
+	MeasurementScope   string             `json:"measurementScope"`
+	Semantics          map[string]string  `json:"semantics"`
+	Instance           Instance           `json:"instance"`
+	Counters           Counters           `json:"counters"`
+	Rates              Rates              `json:"rates"`
+	Locks              actor.LockSnapshot `json:"locks"`
+	SessionStates      []StateCount       `json:"sessionStates"`
+	WaitEvents         []WaitEventCount   `json:"waitEvents"`
+	TopQueries         []QueryStat        `json:"topQueries"`
+	Tables             []TableStat        `json:"tables"`
+	Indexes            []IndexStat        `json:"indexes"`
+	Functions          []FunctionStat     `json:"functions"`
+	Triggers           []TriggerStat      `json:"triggers"`
+	Progress           []Progress         `json:"progress"`
 }
 
 type Service struct {
@@ -220,7 +245,8 @@ func (service *Service) Snapshot(ctx context.Context, sandboxID string) (Snapsho
 	}
 	rates := service.rates(counters)
 	snapshot := Snapshot{
-		CollectedAt: counters.CollectedAt,
+		CollectedAt: counters.CollectedAt, PostgreSQLVersion: instance.PostgreSQLVersion,
+		SamplingIntervalMS: int64(rates.WindowSeconds * 1000), MeasurementScope: "database",
 		Semantics: map[string]string{
 			"instance": "current gauges measured at collectedAt",
 			"counters": "cumulative PostgreSQL counters since their statistics reset",
@@ -228,9 +254,14 @@ func (service *Service) Snapshot(ctx context.Context, sandboxID string) (Snapsho
 			"tables":   "PostgreSQL estimates and cumulative relation statistics",
 		},
 		Instance: instance, Counters: counters, Rates: rates, Locks: locks,
+		SessionStates: make([]StateCount, 0), WaitEvents: make([]WaitEventCount, 0),
 		TopQueries: make([]QueryStat, 0), Tables: make([]TableStat, 0), Indexes: make([]IndexStat, 0),
 		Functions: make([]FunctionStat, 0), Triggers: make([]TriggerStat, 0), Progress: make([]Progress, 0),
 	}
+	if sandboxID != "" {
+		snapshot.MeasurementScope = "sandbox:" + sandboxID + "+database-counters"
+	}
+	snapshot.SessionStates, snapshot.WaitEvents = summarizeSessions(locks)
 	if snapshot.TopQueries, err = service.topQueries(ctx); err != nil {
 		return Snapshot{}, err
 	}
@@ -344,7 +375,9 @@ func (service *Service) topQueries(ctx context.Context) ([]QueryStat, error) {
 
 func (service *Service) tables(ctx context.Context, schemaName string) ([]TableStat, error) {
 	rows, err := service.pool.Query(ctx, `
-		select s.schemaname, s.relname, pg_relation_size(c.oid), pg_total_relation_size(c.oid),
+		select s.schemaname, s.relname, pg_relation_size(c.oid), pg_indexes_size(c.oid),
+			case when c.reltoastrelid = 0 then 0 else pg_total_relation_size(c.reltoastrelid) end,
+			pg_total_relation_size(c.oid),
 			c.reltuples::bigint, s.n_live_tup, s.n_dead_tup, s.seq_scan, s.idx_scan,
 			s.n_tup_ins, s.n_tup_upd, s.n_tup_del, s.n_tup_hot_upd,
 			s.last_vacuum, s.last_autovacuum, s.last_analyze, s.last_autoanalyze
@@ -360,7 +393,7 @@ func (service *Service) tables(ctx context.Context, schemaName string) ([]TableS
 	items := make([]TableStat, 0)
 	for rows.Next() {
 		var item TableStat
-		if err := rows.Scan(&item.Schema, &item.Name, &item.TableBytes, &item.TotalBytes,
+		if err := rows.Scan(&item.Schema, &item.Name, &item.TableBytes, &item.IndexBytes, &item.ToastBytes, &item.TotalBytes,
 			&item.EstimatedRows, &item.LiveRows, &item.DeadRows, &item.SequentialScans,
 			&item.IndexScans, &item.RowsInserted, &item.RowsUpdated, &item.RowsDeleted,
 			&item.HOTUpdates, &item.LastVacuum, &item.LastAutovacuum, &item.LastAnalyze,
@@ -376,11 +409,23 @@ func (service *Service) indexes(ctx context.Context, schemaName string) ([]Index
 	rows, err := service.pool.Query(ctx, `
 		select i.schemaname, i.relname, i.indexrelname, pg_get_indexdef(ci.oid),
 			pg_relation_size(ci.oid), i.idx_scan, i.idx_tup_read, i.idx_tup_fetch,
-			exists (select 1 from pg_constraint con where con.conindid = ci.oid)
+			exists (select 1 from pg_constraint con where con.conindid = ci.oid),
+			x.indisunique, x.indisprimary, x.indisvalid,
+			coalesce(pg_get_expr(x.indpred, x.indrelid), ''),
+			coalesce(array_agg(pg_get_indexdef(ci.oid, ord.position, true) order by ord.position)
+				filter (where ord.position <= x.indnkeyatts), '{}'),
+			coalesce(array_agg(pg_get_indexdef(ci.oid, ord.position, true) order by ord.position)
+				filter (where ord.position > x.indnkeyatts), '{}')
 		from pg_stat_user_indexes i
 		join pg_namespace n on n.nspname = i.schemaname
 		join pg_class ci on ci.relnamespace = n.oid and ci.relname = i.indexrelname
-		where i.schemaname = $1 order by pg_relation_size(ci.oid) desc
+		join pg_index x on x.indexrelid = ci.oid
+		cross join lateral generate_series(1, x.indnatts) ord(position)
+		where i.schemaname = $1
+		group by i.schemaname, i.relname, i.indexrelname, ci.oid, i.idx_scan,
+			i.idx_tup_read, i.idx_tup_fetch, x.indisunique, x.indisprimary,
+			x.indisvalid, x.indpred, x.indrelid, x.indnkeyatts
+		order by pg_relation_size(ci.oid) desc
 	`, schemaName)
 	if err != nil {
 		return nil, fmt.Errorf("inspect index statistics: %w", err)
@@ -390,12 +435,48 @@ func (service *Service) indexes(ctx context.Context, schemaName string) ([]Index
 	for rows.Next() {
 		var item IndexStat
 		if err := rows.Scan(&item.Schema, &item.Table, &item.Name, &item.Definition, &item.SizeBytes,
-			&item.Scans, &item.TuplesRead, &item.TuplesFetched, &item.ConstraintOwned); err != nil {
+			&item.Scans, &item.TuplesRead, &item.TuplesFetched, &item.ConstraintOwned,
+			&item.Unique, &item.Primary, &item.Valid, &item.Predicate, &item.KeyColumns, &item.IncludedColumns); err != nil {
 			return nil, err
 		}
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+func summarizeSessions(snapshot actor.LockSnapshot) ([]StateCount, []WaitEventCount) {
+	stateCounts := make(map[string]int)
+	waitCounts := make(map[string]int)
+	for _, session := range snapshot.Sessions {
+		state := session.State
+		if session.WaitEvent != "" && session.WaitEventType != "Client" {
+			state = "waiting"
+		}
+		if state == "" {
+			state = "other"
+		}
+		stateCounts[state]++
+		if session.WaitEvent != "" {
+			waitCounts[session.WaitEventType+"\x00"+session.WaitEvent]++
+		}
+	}
+	states := make([]StateCount, 0, len(stateCounts))
+	for state, count := range stateCounts {
+		states = append(states, StateCount{State: state, Count: count})
+	}
+	sort.Slice(states, func(i, j int) bool { return states[i].State < states[j].State })
+	waits := make([]WaitEventCount, 0, len(waitCounts))
+	for key, count := range waitCounts {
+		parts := strings.SplitN(key, "\x00", 2)
+		waits = append(waits, WaitEventCount{Type: parts[0], Event: parts[1], Count: count})
+	}
+	sort.Slice(waits, func(i, j int) bool {
+		if waits[i].Type == waits[j].Type {
+			return waits[i].Event < waits[j].Event
+		}
+		return waits[i].Type < waits[j].Type
+	})
+	return states, waits
 }
 
 func (service *Service) functions(ctx context.Context, schemaName string) ([]FunctionStat, error) {

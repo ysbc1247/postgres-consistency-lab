@@ -18,10 +18,15 @@ vertical slice: managed actors and real lock evidence, a bounded multi-actor
 transaction composer, all 16 deterministic broken-versus-fixed catalog
 scenarios, durable audit/events and SSE replay, bounded workloads, Query Lab,
 typed index changes, PostgreSQL monitoring, history/cancellation, aggregate
-emergency stop, a ten-workspace React dashboard, and 32 MCP stdio tools over
-shared Go services. Function creation, arbitrary server control, heavy scale,
+emergency stop, structured experiment replay and sandbox topology, an
+eleven-workspace React dashboard, and 32 MCP stdio tools over shared Go
+services. The dashboard now provides time-windowed charts, wait graphs, actor
+lanes, plan trees/diffs, topology maps, workload histograms/heatmaps, and a
+correlated Experiment Workspace without synthesizing missing evidence.
+Function creation, arbitrary server control, heavy scale,
 cross-process emergency coordination, and remote security remain out of scope.
-See [implementation 0004](../implementations/0004-interactive-experiment-observability-platform/README.md).
+See [implementation 0004](../implementations/0004-interactive-experiment-observability-platform/README.md)
+and [implementation 0005](../implementations/0005-visual-experiment-observability/README.md).
 
 ## Assumptions
 
@@ -119,6 +124,7 @@ internal/
 ├── querylab/                 bounded SQL, plans, and typed indexes
 ├── sandbox/                  disposable schema lifecycle
 ├── scenario/execution/       predefined deterministic scenario runners
+├── visualization/            bounded replay/evidence composition
 └── workload/                 data generation and traffic execution
 
 dashboard/src/
@@ -126,6 +132,7 @@ dashboard/src/
 ├── components/
 ├── hooks/
 ├── pages/
+├── visualization/
 └── domain.ts
 
 db/bootstrap/
@@ -479,6 +486,13 @@ MCP tool calls are individually stateless, but the server process maintains acto
 ## Dashboard
 
 The dashboard is organized around experiments, not database administration menus.
+
+Every visual uses typed control-plane or PostgreSQL evidence. A shared cursor,
+pause control, and bounded time window let the operator correlate events,
+phases, throughput, latency, worker/pool state, locks, plans, and topology.
+Historical gaps render as unavailable; they are never substituted with zero or
+fabricated samples. Conventional charts use Recharts, while bounded native SVG
+components render PostgreSQL-specific topology, lock, plan, and actor graphs.
 
 ### Overview
 

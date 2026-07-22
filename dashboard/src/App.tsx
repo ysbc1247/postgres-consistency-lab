@@ -1,20 +1,23 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { api } from './api/client'
 import { useLab } from './hooks/useLab'
 import type { PageID } from './domain'
-import { OverviewPage } from './pages/OverviewPage'
-import { SandboxesPage } from './pages/SandboxesPage'
-import { ScenariosPage } from './pages/ScenariosPage'
-import { LockLabPage } from './pages/LockLabPage'
-import { WorkloadPage } from './pages/WorkloadPage'
-import { QueryPage } from './pages/QueryPage'
-import { IndexPage } from './pages/IndexPage'
-import { FunctionPage } from './pages/FunctionPage'
-import { MonitoringPage } from './pages/MonitoringPage'
-import { HistoryPage } from './pages/HistoryPage'
+import { ErrorBoundary } from './components/ErrorBoundary'
+
+const OverviewPage = lazy(() => import('./pages/OverviewPage').then((module) => ({ default: module.OverviewPage })))
+const ExperimentWorkspacePage = lazy(() => import('./pages/ExperimentWorkspacePage').then((module) => ({ default: module.ExperimentWorkspacePage })))
+const SandboxesPage = lazy(() => import('./pages/SandboxesPage').then((module) => ({ default: module.SandboxesPage })))
+const ScenariosPage = lazy(() => import('./pages/ScenariosPage').then((module) => ({ default: module.ScenariosPage })))
+const LockLabPage = lazy(() => import('./pages/LockLabPage').then((module) => ({ default: module.LockLabPage })))
+const WorkloadPage = lazy(() => import('./pages/WorkloadPage').then((module) => ({ default: module.WorkloadPage })))
+const QueryPage = lazy(() => import('./pages/QueryPage').then((module) => ({ default: module.QueryPage })))
+const IndexPage = lazy(() => import('./pages/IndexPage').then((module) => ({ default: module.IndexPage })))
+const FunctionPage = lazy(() => import('./pages/FunctionPage').then((module) => ({ default: module.FunctionPage })))
+const MonitoringPage = lazy(() => import('./pages/MonitoringPage').then((module) => ({ default: module.MonitoringPage })))
+const HistoryPage = lazy(() => import('./pages/HistoryPage').then((module) => ({ default: module.HistoryPage })))
 
 const navigation: { id: PageID; label: string; glyph: string }[] = [
-  { id: 'overview', label: 'Overview', glyph: 'OV' }, { id: 'sandboxes', label: 'Sandboxes', glyph: 'SB' },
+  { id: 'overview', label: 'Overview', glyph: 'OV' }, { id: 'workspace', label: 'Experiment Workspace', glyph: 'EW' }, { id: 'sandboxes', label: 'Sandboxes', glyph: 'SB' },
   { id: 'scenarios', label: 'Scenarios', glyph: 'SC' }, { id: 'locks', label: 'Transaction & Lock Lab', glyph: 'TX' },
   { id: 'workloads', label: 'Workload Studio', glyph: 'WL' }, { id: 'query', label: 'Query Lab', glyph: 'QL' },
   { id: 'indexes', label: 'Index Studio', glyph: 'IX' }, { id: 'functions', label: 'Function Lab', glyph: 'FN' },
@@ -46,7 +49,9 @@ export default function App() {
       </header>
       {lab.error && <div className="error-banner" role="alert"><span>{lab.error}</span><button onClick={lab.clearError}>Dismiss</button></div>}
       <main className="content" data-page={page}>
+        <ErrorBoundary resetKey={page}><Suspense fallback={<div className="skeleton page-skeleton" aria-label="Loading dashboard view" />}>
         {page === 'overview' && <OverviewPage />}
+        {page === 'workspace' && <ExperimentWorkspacePage />}
         {page === 'sandboxes' && <SandboxesPage />}
         {page === 'scenarios' && <ScenariosPage navigate={(next) => navigate(next)} />}
         {page === 'locks' && <LockLabPage />}
@@ -56,6 +61,7 @@ export default function App() {
         {page === 'functions' && <FunctionPage />}
         {page === 'monitoring' && <MonitoringPage />}
         {page === 'history' && <HistoryPage />}
+        </Suspense></ErrorBoundary>
       </main>
       <footer className="context-bar"><span>{activeSandbox ? <><strong>{activeSandbox.schemaName}</strong> · {activeSandbox.kind}/{activeSandbox.profile}</> : 'Create or select a sandbox'}</span><span>PostgreSQL {lab.monitoring?.instance.postgresqlVersion ?? '—'} · loopback only</span></footer>
     </div>

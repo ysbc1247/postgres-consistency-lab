@@ -79,20 +79,45 @@ type LatencySummary struct {
 	MaxMS float64 `json:"maxMs"`
 }
 
+type HistogramBucket struct {
+	UpperMS float64 `json:"upperMs"`
+	Count   int64   `json:"count"`
+}
+
+type HotKeyCount struct {
+	Key   string `json:"key"`
+	Count int64  `json:"count"`
+}
+
 type Sample struct {
-	ID            int64               `json:"id,omitempty"`
-	WorkloadID    string              `json:"workloadId"`
-	Phase         string              `json:"phase"`
-	SampledAt     time.Time           `json:"sampledAt"`
-	Attempted     int64               `json:"attempted"`
-	Succeeded     int64               `json:"succeeded"`
-	Failed        int64               `json:"failed"`
-	Retried       int64               `json:"retried"`
-	TimedOut      int64               `json:"timedOut"`
-	ActiveWorkers int                 `json:"activeWorkers"`
-	Latency       LatencySummary      `json:"latency"`
-	Database      monitoring.Counters `json:"database"`
-	DatabaseDelta monitoring.Counters `json:"databaseDelta"`
+	ID               int64               `json:"id,omitempty"`
+	WorkloadID       string              `json:"workloadId"`
+	Phase            string              `json:"phase"`
+	SampledAt        time.Time           `json:"sampledAt"`
+	Attempted        int64               `json:"attempted"`
+	Succeeded        int64               `json:"succeeded"`
+	Failed           int64               `json:"failed"`
+	Retried          int64               `json:"retried"`
+	TimedOut         int64               `json:"timedOut"`
+	ActiveWorkers    int                 `json:"activeWorkers"`
+	Latency          LatencySummary      `json:"latency"`
+	Database         monitoring.Counters `json:"database"`
+	DatabaseDelta    monitoring.Counters `json:"databaseDelta"`
+	AttemptedDelta   int64               `json:"attemptedDelta"`
+	SucceededDelta   int64               `json:"succeededDelta"`
+	FailedDelta      int64               `json:"failedDelta"`
+	RetriedDelta     int64               `json:"retriedDelta"`
+	TimedOutDelta    int64               `json:"timedOutDelta"`
+	CommitsDelta     int64               `json:"commitsDelta"`
+	RollbacksDelta   int64               `json:"rollbacksDelta"`
+	RowsDelta        int64               `json:"rowsDelta"`
+	OperationDelta   map[string]int64    `json:"operationDelta"`
+	SQLStateDelta    map[string]int64    `json:"sqlstateDelta"`
+	WorkerStates     map[string]string   `json:"workerStates"`
+	LatencyHistogram []HistogramBucket   `json:"latencyHistogram"`
+	HotKeys          []HotKeyCount       `json:"hotKeys"`
+	PoolInUse        int                 `json:"poolInUse"`
+	PoolWaiting      int                 `json:"poolWaiting"`
 }
 
 type Run struct {
@@ -138,10 +163,26 @@ type managedRun struct {
 	done             chan struct{}
 	latencies        []float64
 	acquireLatencies []float64
+	sampleLatencies  []float64
 	lastDB           monitoring.Counters
+	lastAttempted    int64
+	lastSucceeded    int64
+	lastFailed       int64
+	lastRetried      int64
+	lastTimedOut     int64
+	lastCommits      int64
+	lastRollbacks    int64
+	lastRows         int64
+	lastOperations   map[string]int64
+	lastSQLStates    map[string]int64
 	cause            string
 	safety           string
 	workerSeq        atomic.Int64
+	telemetryMu      sync.Mutex
+	workerStates     map[string]string
+	hotKeys          map[string]int64
+	poolInUse        atomic.Int64
+	poolWaiting      atomic.Int64
 }
 
 type Manager struct {
@@ -250,6 +291,8 @@ func (manager *Manager) Start(ctx context.Context, config Config) (Run, error) {
 		view: view, sandbox: sbx, profile: profile, ctx: runCtx, cancel: cancel, done: make(chan struct{}),
 		latencies: make([]float64, 0, minInt64(config.Budgets.MaxOperations, 50_000)), lastDB: baseline,
 		acquireLatencies: make([]float64, 0, minInt64(config.Budgets.MaxOperations, 50_000)),
+		sampleLatencies:  make([]float64, 0, 1_024), lastOperations: make(map[string]int64), lastSQLStates: make(map[string]int64),
+		workerStates: make(map[string]string, config.Workers), hotKeys: make(map[string]int64),
 	}
 	_, err = manager.pool.Exec(ctx, `
 		insert into lab_control.workload_runs (
@@ -405,10 +448,12 @@ func (manager *Manager) run(run *managedRun) {
 }
 
 func (manager *Manager) worker(run *managedRun, workerID int, connectionSlots chan struct{}) {
+	setWorkerState(run, workerID, "starting")
 	run.mu.Lock()
 	run.view.ActiveWorkers++
 	run.mu.Unlock()
 	defer func() {
+		setWorkerState(run, workerID, "finished")
 		run.mu.Lock()
 		run.view.ActiveWorkers--
 		run.mu.Unlock()
@@ -427,6 +472,7 @@ func (manager *Manager) worker(run *managedRun, workerID int, connectionSlots ch
 	}
 	for {
 		if rate != nil {
+			setWorkerState(run, workerID, "rate_wait")
 			select {
 			case <-run.ctx.Done():
 				return
@@ -445,30 +491,41 @@ func (manager *Manager) worker(run *managedRun, workerID int, connectionSlots ch
 		operation := chooseOperation(random, run.view.Config.OperationMix)
 		started := time.Now()
 		acquireStarted := time.Now()
+		setWorkerState(run, workerID, "pool_wait")
+		run.poolWaiting.Add(1)
 		select {
 		case connectionSlots <- struct{}{}:
+			run.poolWaiting.Add(-1)
+			run.poolInUse.Add(1)
 		case <-run.ctx.Done():
+			run.poolWaiting.Add(-1)
 			return
 		}
+		setWorkerState(run, workerID, "connection_acquire")
 		conn, err := manager.pool.Acquire(run.ctx)
 		acquireLatency := float64(time.Since(acquireStarted).Microseconds()) / 1_000
 		if err != nil {
 			<-connectionSlots
+			run.poolInUse.Add(-1)
 			manager.recordResult(run, operation, 0, 0, 0, 0, 0, acquireLatency, err)
 			continue
 		}
 		if err = configureWorker(run.ctx, conn, run, workerID); err != nil {
 			_ = releaseWorkerConnection(conn)
 			<-connectionSlots
+			run.poolInUse.Add(-1)
 			manager.recordResult(run, operation, 0, 0, 0, 0, 0, acquireLatency, err)
 			continue
 		}
+		setWorkerState(run, workerID, "executing")
 		rows, commits, rollbacks, retries, err := manager.performWithRetry(run, conn, random, workerID, operation)
 		_ = releaseWorkerConnection(conn)
 		<-connectionSlots
+		run.poolInUse.Add(-1)
 		latency := float64(time.Since(started).Microseconds()) / 1_000
 		manager.recordResult(run, operation, rows, commits, rollbacks, retries, latency, acquireLatency, err)
 		if run.view.Config.ThinkTimeMS > 0 {
+			setWorkerState(run, workerID, "think_time")
 			timer := time.NewTimer(time.Duration(run.view.Config.ThinkTimeMS) * time.Millisecond)
 			select {
 			case <-run.ctx.Done():
@@ -521,6 +578,7 @@ func (manager *Manager) performWithRetry(run *managedRun, conn *pgxpool.Conn, ra
 			return rows, commits, rollbacks, retries, finalErr
 		}
 		retries++
+		setWorkerState(run, workerID, "retry_backoff")
 		backoff := time.Duration(run.view.Config.RetryBackoffMS*(attempt+1)) * time.Millisecond
 		timer := time.NewTimer(backoff)
 		select {
@@ -528,6 +586,7 @@ func (manager *Manager) performWithRetry(run *managedRun, conn *pgxpool.Conn, ra
 			timer.Stop()
 			return rows, commits, rollbacks, retries, run.ctx.Err()
 		case <-timer.C:
+			setWorkerState(run, workerID, "executing")
 		}
 	}
 	return
@@ -572,6 +631,7 @@ func executeOperation(ctx context.Context, tx pgx.Tx, run *managedRun, random *r
 	warehouseID := (productID % 4) + 1
 	userID := tenantID
 	orderID := pickID(random, profile.Orders, run.view.Config.Distribution)
+	recordHotTarget(run, operation, tenantID, productTenant, productID)
 	unique := run.workerSeq.Add(1)
 	switch operation {
 	case "product_point_read":
@@ -711,6 +771,9 @@ func (manager *Manager) recordResult(run *managedRun, operation string, rows, co
 	if len(run.latencies) < 50_000 {
 		run.latencies = append(run.latencies, latency)
 	}
+	if len(run.sampleLatencies) < 10_000 {
+		run.sampleLatencies = append(run.sampleLatencies, latency)
+	}
 	if len(run.acquireLatencies) < 50_000 {
 		run.acquireLatencies = append(run.acquireLatencies, acquireLatency)
 	}
@@ -763,12 +826,28 @@ func (manager *Manager) sample(run *managedRun) {
 	delta := monitoring.Delta(run.lastDB, counters)
 	sinceBaseline := monitoring.Delta(run.view.Baseline, counters)
 	run.lastDB = counters
+	intervalLatencies := append([]float64(nil), run.sampleLatencies...)
+	run.sampleLatencies = run.sampleLatencies[:0]
+	operationDelta := deltaMap(run.lastOperations, run.view.Operations)
+	sqlStateDelta := deltaMap(run.lastSQLStates, run.view.SQLStates)
+	run.lastOperations = cloneMap(run.view.Operations)
+	run.lastSQLStates = cloneMap(run.view.SQLStates)
 	sample := Sample{
 		WorkloadID: run.view.ID, Phase: run.view.Phase, SampledAt: counters.CollectedAt,
 		Attempted: run.view.Attempted, Succeeded: run.view.Succeeded, Failed: run.view.Failed,
 		Retried: run.view.Retried, TimedOut: run.view.TimedOut, ActiveWorkers: run.view.ActiveWorkers,
 		Latency: run.view.Latency, Database: counters, DatabaseDelta: delta,
+		AttemptedDelta: run.view.Attempted - run.lastAttempted, SucceededDelta: run.view.Succeeded - run.lastSucceeded,
+		FailedDelta: run.view.Failed - run.lastFailed, RetriedDelta: run.view.Retried - run.lastRetried,
+		TimedOutDelta: run.view.TimedOut - run.lastTimedOut, CommitsDelta: run.view.Commits - run.lastCommits,
+		RollbacksDelta: run.view.Rollbacks - run.lastRollbacks, RowsDelta: run.view.RowsAffected - run.lastRows,
+		OperationDelta: operationDelta, SQLStateDelta: sqlStateDelta, LatencyHistogram: histogram(intervalLatencies),
+		WorkerStates: workerStateSnapshot(run), HotKeys: hotKeySnapshot(run, 12),
+		PoolInUse: int(run.poolInUse.Load()), PoolWaiting: int(run.poolWaiting.Load()),
 	}
+	run.lastAttempted, run.lastSucceeded, run.lastFailed = run.view.Attempted, run.view.Succeeded, run.view.Failed
+	run.lastRetried, run.lastTimedOut = run.view.Retried, run.view.TimedOut
+	run.lastCommits, run.lastRollbacks, run.lastRows = run.view.Commits, run.view.Rollbacks, run.view.RowsAffected
 	run.view.Samples = append(run.view.Samples, sample)
 	if len(run.view.Samples) > 600 {
 		run.view.Samples = append([]Sample(nil), run.view.Samples[len(run.view.Samples)-600:]...)
@@ -886,6 +965,18 @@ func (manager *Manager) Get(ctx context.Context, id string) (Run, error) {
 	return manager.getPersisted(ctx, id)
 }
 
+func (manager *Manager) GetByExperiment(ctx context.Context, experimentID string) (Run, error) {
+	var id string
+	if err := manager.pool.QueryRow(ctx, `
+		select workload_id from lab_control.workload_runs where experiment_id = $1
+	`, experimentID).Scan(&id); errors.Is(err, pgx.ErrNoRows) {
+		return Run{}, ErrNotFound
+	} else if err != nil {
+		return Run{}, err
+	}
+	return manager.Get(ctx, id)
+}
+
 func (manager *Manager) getPersisted(ctx context.Context, id string) (Run, error) {
 	var run Run
 	var config, sqlstates, latency []byte
@@ -908,6 +999,17 @@ func (manager *Manager) getPersisted(ctx context.Context, id string) (Run, error
 	_ = json.Unmarshal(config, &run.Config)
 	_ = json.Unmarshal(sqlstates, &run.SQLStates)
 	_ = json.Unmarshal(latency, &run.Latency)
+	var report []byte
+	if err := manager.pool.QueryRow(ctx, `
+		select content from lab_control.artifacts
+		where experiment_id = $1 and artifact_type = 'workload_report'
+		order by created_at desc limit 1
+	`, run.ExperimentID).Scan(&report); err == nil {
+		var complete Run
+		if json.Unmarshal(report, &complete) == nil && complete.ID == run.ID {
+			run = complete
+		}
+	}
 	run.Samples, _ = manager.Samples(ctx, id)
 	return run, nil
 }
@@ -1131,6 +1233,83 @@ func cloneRun(run Run) Run {
 	run.Operations = cloneMap(run.Operations)
 	run.Samples = append([]Sample(nil), run.Samples...)
 	return run
+}
+
+func setWorkerState(run *managedRun, workerID int, state string) {
+	run.telemetryMu.Lock()
+	run.workerStates[strconv.Itoa(workerID)] = state
+	run.telemetryMu.Unlock()
+}
+
+func workerStateSnapshot(run *managedRun) map[string]string {
+	run.telemetryMu.Lock()
+	defer run.telemetryMu.Unlock()
+	result := make(map[string]string, len(run.workerStates))
+	for worker, state := range run.workerStates {
+		result[worker] = state
+	}
+	return result
+}
+
+func recordHotTarget(run *managedRun, operation string, tenantID, productTenant, productID int64) {
+	key := fmt.Sprintf("tenant:%d", tenantID)
+	switch operation {
+	case "product_point_read", "inventory_reservation", "hot_inventory_update":
+		key = fmt.Sprintf("product:%d/%d", productTenant, productID)
+	case "queue_claim_complete", "outbox_publish", "large_sort":
+		key = operation
+	}
+	run.telemetryMu.Lock()
+	if _, exists := run.hotKeys[key]; !exists && len(run.hotKeys) >= 512 {
+		key = "other"
+	}
+	run.hotKeys[key]++
+	run.telemetryMu.Unlock()
+}
+
+func hotKeySnapshot(run *managedRun, limit int) []HotKeyCount {
+	run.telemetryMu.Lock()
+	items := make([]HotKeyCount, 0, len(run.hotKeys))
+	for key, count := range run.hotKeys {
+		items = append(items, HotKeyCount{Key: key, Count: count})
+	}
+	run.telemetryMu.Unlock()
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].Count == items[j].Count {
+			return items[i].Key < items[j].Key
+		}
+		return items[i].Count > items[j].Count
+	})
+	if len(items) > limit {
+		items = items[:limit]
+	}
+	return items
+}
+
+func histogram(values []float64) []HistogramBucket {
+	bounds := []float64{1, 2, 5, 10, 25, 50, 100, 250, 500, 1_000, 2_500, 5_000, 10_000, 30_000}
+	result := make([]HistogramBucket, len(bounds))
+	for index, upper := range bounds {
+		result[index].UpperMS = upper
+	}
+	for _, value := range values {
+		index := sort.SearchFloat64s(bounds, value)
+		if index >= len(result) {
+			index = len(result) - 1
+		}
+		result[index].Count++
+	}
+	return result
+}
+
+func deltaMap(previous, current map[string]int64) map[string]int64 {
+	result := make(map[string]int64)
+	for key, value := range current {
+		if delta := value - previous[key]; delta != 0 {
+			result[key] = delta
+		}
+	}
+	return result
 }
 
 func cloneMap(source map[string]int64) map[string]int64 {

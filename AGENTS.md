@@ -198,6 +198,10 @@ Required guardrails:
 - User-supplied sandbox SQL must execute through PostgreSQL's extended protocol under a generated, non-login, sandbox-scoped role. Statement parsing, one-statement enforcement, role privileges, timeouts, result bounds, and transaction mode are layered controls; regex matching is never the security boundary.
 - Every catalog entry marked `implemented` must have a deterministic runner in `internal/scenario/execution`, compare explicit broken and fixed strategies, store a `scenario_report`, and remove only its exact sandbox `scenario_*` objects and sessions.
 - Transaction compositions belong to `internal/composer`; keep them bounded to profile limits, eight actors, 64 explicit steps, and 120 seconds. Barrier evidence must be scoped to the composition's registered actor IDs, and all exit paths must roll back and close those actors.
+- Visualization and replay views must consume explicit backend DTOs from `internal/visualization`, sandbox topology, monitoring, and workload services. Never reconstruct durable PostgreSQL evidence from labels or transport text.
+- Missing historical evidence is `unavailable`, never zero. Keep monitoring, event, histogram, target, and browser-retention windows explicitly bounded and downsample before increasing those limits.
+- Use Recharts for conventional dashboard charts and small native SVG components for PostgreSQL-specific graphs such as wait chains, plan trees, actor lanes, and topology maps.
+- Local API and dashboard containers must share the named `pg-consistency-lab-net` Docker network and address each other by container DNS while all published ports remain loopback-only.
 
 ## Definition Of Done
 

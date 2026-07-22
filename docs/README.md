@@ -20,6 +20,7 @@ Every implementation has a dedicated, detailed record:
 - [0002 - Agent rules and experiment platform plan](implementations/0002-agent-rules-platform-plan/README.md)
 - [0003 - Local sandbox control plane](implementations/0003-local-sandbox-control-plane/README.md)
 - [0004 - Interactive experiment and observability platform](implementations/0004-interactive-experiment-observability-platform/README.md)
+- [0005 - Visual experiment observability](implementations/0005-visual-experiment-observability/README.md)
 
 Future implementation documents must use the next sequence number and live at:
 
@@ -45,3 +46,4 @@ docs/implementations/<sequence>-<implementation-slug>/README.md
 
 - [2026-07-18 18:42 KST - Launch runbook merged](next-steps/history/2026-07-18-1842-launch-runbook-merged.md)
 - [2026-07-22 10:45 KST - Interactive platform merged](next-steps/history/2026-07-22-1045-interactive-platform-merged.md)
+- [2026-07-22 12:05 KST - Visual experiment observability](next-steps/history/2026-07-22-1205-visual-experiment-observability.md)

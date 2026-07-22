@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ysbc1247/postgres-consistency-lab/internal/actor"
 	"github.com/ysbc1247/postgres-consistency-lab/internal/control"
 	"github.com/ysbc1247/postgres-consistency-lab/internal/database"
@@ -71,6 +72,15 @@ func TestWorkloadLifecycleMetricsCancellationAndSafety(t *testing.T) {
 	}
 	if natural.ExperimentDelta.WALBytes <= 0 || len(natural.Samples) == 0 {
 		t.Fatalf("workload lacks PostgreSQL delta evidence: delta=%+v samples=%d", natural.ExperimentDelta, len(natural.Samples))
+	}
+	waitForWorkloadReport(t, ctx, pool, natural.ExperimentID)
+	reloadedManager := workload.NewManager(pool, sandboxes, store, observations)
+	reloaded, err := reloadedManager.Get(ctx, natural.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.Commits == 0 || reloaded.RowsAffected == 0 || reloaded.Operations["hot_inventory_update"] == 0 || reloaded.ExperimentDelta.WALBytes == 0 {
+		t.Fatalf("persisted workload report lost exact run evidence: %+v", reloaded)
 	}
 
 	customConfig := workloadConfig(sbx.ID)
@@ -137,6 +147,26 @@ func TestWorkloadLifecycleMetricsCancellationAndSafety(t *testing.T) {
 	}
 	if remaining != 0 {
 		t.Fatalf("managed workload backends remaining = %d, want 0", remaining)
+	}
+}
+
+func waitForWorkloadReport(t *testing.T, ctx context.Context, pool *pgxpool.Pool, experimentID string) {
+	t.Helper()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		var found bool
+		if err := pool.QueryRow(ctx, `select exists (select 1 from lab_control.artifacts where experiment_id = $1 and artifact_type = 'workload_report')`, experimentID).Scan(&found); err != nil {
+			t.Fatal(err)
+		}
+		if found {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-ticker.C:
+		}
 	}
 }
 

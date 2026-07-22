@@ -55,12 +55,14 @@ func newHandler(server *Server, full bool) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/sandboxes/{id}", server.deleteSandbox)
 	if full {
 		mux.HandleFunc("GET /api/v1/capabilities", server.capabilities)
+		mux.HandleFunc("GET /api/v1/sandboxes/{id}/topology", server.inspectSandboxTopology)
 		mux.HandleFunc("GET /api/v1/scenarios", server.listScenarios)
 		mux.HandleFunc("POST /api/v1/scenario-runs", server.startScenario)
 		mux.HandleFunc("POST /api/v1/compositions", server.startComposition)
 		mux.HandleFunc("GET /api/v1/events", server.events)
 		mux.HandleFunc("GET /api/v1/experiments", server.listExperiments)
 		mux.HandleFunc("GET /api/v1/experiments/{id}", server.getExperiment)
+		mux.HandleFunc("GET /api/v1/experiments/{id}/replay", server.getExperimentReplay)
 		mux.HandleFunc("POST /api/v1/experiments/{id}/cancel", server.cancelExperiment)
 		mux.HandleFunc("GET /api/v1/experiments/{id}/artifacts", server.listArtifacts)
 		mux.HandleFunc("GET /api/v1/actors", server.listActors)
@@ -129,7 +131,7 @@ func (server *Server) capabilities(writer http.ResponseWriter, _ *http.Request) 
 	writeJSON(writer, http.StatusOK, map[string]any{
 		"profiles": sandbox.Profiles(), "workloadPresets": workload.Presets(), "scenarios": scenario.List(),
 		"limits":   map[string]any{"maxQueryRows": 1000, "maxQueryBytes": 1 << 20, "maxQuerySeconds": 30, "eventReplay": 500, "metricSamplesPerRun": 600},
-		"features": []string{"executable_scenarios", "transaction_composer", "managed_actors", "async_actor_operations", "lock_graph", "workloads", "database_monitoring", "query_lab", "index_studio", "function_inspection", "sse_replay", "emergency_stop", "experiment_history"},
+		"features": []string{"executable_scenarios", "transaction_composer", "managed_actors", "async_actor_operations", "lock_graph", "workloads", "database_monitoring", "query_lab", "index_studio", "function_inspection", "sse_replay", "emergency_stop", "experiment_history", "visualization_replay", "sandbox_topology"},
 	})
 }
 
@@ -178,6 +180,15 @@ func (server *Server) inspectSandbox(writer http.ResponseWriter, request *http.R
 		return
 	}
 	writeJSON(writer, http.StatusOK, summary)
+}
+
+func (server *Server) inspectSandboxTopology(writer http.ResponseWriter, request *http.Request) {
+	topology, err := server.runtime.Sandboxes.InspectTopology(request.Context(), request.PathValue("id"))
+	if err != nil {
+		server.writeError(writer, err)
+		return
+	}
+	writeJSON(writer, http.StatusOK, topology)
 }
 
 func (server *Server) deleteSandbox(writer http.ResponseWriter, request *http.Request) {
@@ -280,6 +291,15 @@ func (server *Server) listArtifacts(writer http.ResponseWriter, request *http.Re
 		return
 	}
 	writeJSON(writer, http.StatusOK, items)
+}
+
+func (server *Server) getExperimentReplay(writer http.ResponseWriter, request *http.Request) {
+	replay, err := server.runtime.Visualization.Replay(request.Context(), request.PathValue("id"))
+	if err != nil {
+		server.writeError(writer, err)
+		return
+	}
+	writeJSON(writer, http.StatusOK, replay)
 }
 
 func (server *Server) listActors(writer http.ResponseWriter, request *http.Request) {
