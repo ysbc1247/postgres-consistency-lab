@@ -6,7 +6,7 @@ GO_BUILD_CACHE ?= pg-consistency-lab-go-build
 GO_DOCKER = docker run --rm --add-host=host.docker.internal:host-gateway -v "$(GO_MOD_CACHE):/go/pkg/mod" -v "$(GO_BUILD_CACHE):/root/.cache/go-build" -v "$(CURDIR):/workspace" -w /workspace $(GO_IMAGE)
 GO_DOCKER_DB = docker run --rm --add-host=host.docker.internal:host-gateway -e DATABASE_URL="$(DATABASE_URL)" -v "$(GO_MOD_CACHE):/go/pkg/mod" -v "$(GO_BUILD_CACHE):/root/.cache/go-build" -v "$(CURDIR):/workspace" -w /workspace $(GO_IMAGE)
 
-.PHONY: fmt test test-integration postgres bootstrap run api mcp dashboard-install dashboard-build dashboard clean
+.PHONY: fmt test test-integration postgres bootstrap run api mcp dashboard-install dashboard-typecheck dashboard-test dashboard-build dashboard clean
 
 fmt:
 	$(GO_DOCKER) sh -c 'gofmt -w $$(find . -name "*.go" -type f)'
@@ -34,6 +34,12 @@ mcp: bootstrap
 
 dashboard-install:
 	docker run --rm -v "$(CURDIR):/workspace" -w /workspace/dashboard $(NODE_IMAGE) npm ci
+
+dashboard-typecheck: dashboard-install
+	docker run --rm -v "$(CURDIR):/workspace" -w /workspace/dashboard $(NODE_IMAGE) npm run typecheck
+
+dashboard-test: dashboard-install
+	docker run --rm -v "$(CURDIR):/workspace" -w /workspace/dashboard $(NODE_IMAGE) npm test
 
 dashboard-build: dashboard-install
 	docker run --rm -v "$(CURDIR):/workspace" -w /workspace/dashboard $(NODE_IMAGE) npm run build

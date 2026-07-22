@@ -46,6 +46,44 @@ If a result is used in a portfolio post, label it clearly:
 - CI result.
 - cloud instance result.
 
+## Interactive Workload Measurement
+
+The workload engine records three distinct windows:
+
+- baseline snapshot before workers start;
+- active measurement window after warm-up;
+- recovery snapshot after cool-down and cleanup.
+
+Per-operation latency and connection-acquisition latency are summarized as
+p50/p95/p99/max. SQLSTATE and retry counts are operation-attributed. WAL and
+database-wide transaction/block counters are interval deltas and may include
+control-plane or unrelated local traffic; they are evidence of observed change,
+not exact workload attribution. Samples are bounded, and a result must record
+the termination reason and cleanup state.
+
+The 2026-07-22 flash-sale acceptance run in implementation 0004 is a smoke
+demonstration, not a capacity benchmark: four workers and two connections
+completed 2,388 of 2,390 attempted operations, reported p95 9.153 ms and
+805,310 bytes of experiment-window WAL, and cleaned up all managed sessions.
+Hardware noise, Docker scheduling, shared database counters, and the short
+window prevent production extrapolation.
+
+## Deterministic Scenario Comparisons
+
+Every executable catalog scenario stores one `scenario_report` artifact with
+the production story, invariant, exact broken and fixed strategy names,
+expectation, observed invariant state, duration, metrics, and structured
+evidence. Transaction and lock scenarios use explicit barriers or PostgreSQL
+lock observation; queue and event scenarios report ownership/row parity; index
+scenarios preserve flattened JSON plan nodes, buffers, index bytes, latency,
+and WAL where relevant. A report passes only when the broken path fails in the
+expected way, the fixed path preserves the invariant, and cleanup succeeds.
+
+These comparisons are correctness demonstrations, not capacity benchmarks.
+The write-amplification scenario uses real cluster WAL movement, which is a
+conservative shared signal when other local work is running. Plan and latency
+results depend on the smoke dataset, cache, PostgreSQL version, and host.
+
 ## Future Benchmark Targets
 
 - Local Docker PostgreSQL for development.

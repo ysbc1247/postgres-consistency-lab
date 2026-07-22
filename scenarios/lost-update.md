@@ -2,7 +2,9 @@
 
 ## Status
 
-Implemented for `READ COMMITTED` with the broken read-modify-write strategy and an atomic SQL update fix.
+Implemented with five deterministic strategies: broken read-modify-write,
+atomic SQL update, optimistic version check, `SELECT FOR UPDATE`, and
+SERIALIZABLE with retry.
 
 ## Story
 
@@ -35,10 +37,13 @@ The implementation does not use sleeps. Each Go actor reads `100`, signals that 
 
 ## Fixes To Compare
 
-1. Atomic update: `UPDATE accounts SET balance = balance + 10`. **Implemented.**
-2. Optimistic lock with `version`. Planned.
-3. `SELECT ... FOR UPDATE`. Planned.
-4. SERIALIZABLE transaction with retry. Planned.
+1. Atomic update: `UPDATE accounts SET balance = balance + 10`.
+2. Optimistic lock with a `version` predicate and retry.
+3. `SELECT ... FOR UPDATE` before application-side computation.
+4. SERIALIZABLE transaction with SQLSTATE `40001` retry.
+
+All four fixes are implemented. The serializable strategy uses a deterministic
+barrier to force the serialization conflict before exercising the retry path.
 
 ## Evidence To Collect
 
@@ -60,5 +65,9 @@ The expected final states are:
 | --- | ---: | ---: | --- |
 | `broken` | 2 | 110 | violated as expected |
 | `atomic` | 2 | 120 | preserved as expected |
+| `optimistic_version` | 2 | 120 | preserved as expected |
+| `select_for_update` | 2 | 120 | preserved as expected |
+| `serializable_retry` | 2 | 120 | preserved as expected |
 
-Use `--format json` to obtain the structured result that a future MCP adapter will return directly.
+Use `--format json` to obtain the structured result used by transport adapters
+and automation. The result includes retries and SQLSTATE counts.

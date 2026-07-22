@@ -39,6 +39,7 @@ type CreateRequest struct {
 type Sandbox struct {
 	ID           string     `json:"id"`
 	SchemaName   string     `json:"schemaName"`
+	RuntimeRole  string     `json:"-"`
 	DisplayName  string     `json:"displayName"`
 	Kind         Kind       `json:"kind"`
 	Profile      string     `json:"profile"`
@@ -109,6 +110,7 @@ func (manager *Manager) Create(ctx context.Context, request CreateRequest) (crea
 		return Sandbox{}, err
 	}
 	schemaName := "lab_sbx_" + strings.TrimPrefix(id, "sbx_")
+	runtimeRole := "lab_role_" + strings.TrimPrefix(id, "sbx_")
 	expectedRows := int64(0)
 	if request.Kind == KindBasic {
 		expectedRows = profile.ExpectedRows()
@@ -126,13 +128,16 @@ func (manager *Manager) Create(ctx context.Context, request CreateRequest) (crea
 
 	if _, err = tx.Exec(ctx, `
 		insert into lab_control.sandboxes (
-			sandbox_id, schema_name, display_name, kind, profile, status, seed, expected_rows
-		) values ($1, $2, $3, $4, $5, 'creating', $6, $7)
-	`, id, schemaName, request.DisplayName, request.Kind, request.Profile, request.Seed, expectedRows); err != nil {
+			sandbox_id, schema_name, runtime_role, display_name, kind, profile, status, seed, expected_rows
+		) values ($1, $2, $3, $4, $5, $6, 'creating', $7, $8)
+	`, id, schemaName, runtimeRole, request.DisplayName, request.Kind, request.Profile, request.Seed, expectedRows); err != nil {
 		return Sandbox{}, fmt.Errorf("register sandbox: %w", err)
 	}
 
-	if _, err = tx.Exec(ctx, "create schema "+pgx.Identifier{schemaName}.Sanitize()); err != nil {
+	if _, err = tx.Exec(ctx, "create role "+pgx.Identifier{runtimeRole}.Sanitize()+" nologin nosuperuser nocreatedb nocreaterole noinherit"); err != nil {
+		return Sandbox{}, fmt.Errorf("create sandbox runtime role: %w", err)
+	}
+	if _, err = tx.Exec(ctx, "create schema "+pgx.Identifier{schemaName}.Sanitize()+" authorization "+pgx.Identifier{runtimeRole}.Sanitize()); err != nil {
 		return Sandbox{}, fmt.Errorf("create sandbox schema: %w", err)
 	}
 	if request.Kind == KindBasic {
@@ -142,6 +147,9 @@ func (manager *Manager) Create(ctx context.Context, request CreateRequest) (crea
 		if err = seedBasicTemplate(ctx, tx, schemaName, profile, request.Seed); err != nil {
 			return Sandbox{}, err
 		}
+	}
+	if err = grantRuntimeAccess(ctx, tx, schemaName, runtimeRole); err != nil {
+		return Sandbox{}, err
 	}
 
 	var seededAt *time.Time
@@ -168,7 +176,7 @@ func (manager *Manager) List(ctx context.Context) ([]Sandbox, error) {
 		return nil, err
 	}
 	rows, err := manager.pool.Query(ctx, `
-		select sandbox_id, schema_name, display_name, kind, profile, status,
+		select sandbox_id, schema_name, runtime_role, display_name, kind, profile, status,
 		       seed, expected_rows, created_at, seeded_at
 		from lab_control.sandboxes
 		order by created_at desc
@@ -191,7 +199,7 @@ func (manager *Manager) List(ctx context.Context) ([]Sandbox, error) {
 
 func (manager *Manager) Get(ctx context.Context, id string) (Sandbox, error) {
 	row := manager.pool.QueryRow(ctx, `
-		select sandbox_id, schema_name, display_name, kind, profile, status,
+		select sandbox_id, schema_name, runtime_role, display_name, kind, profile, status,
 		       seed, expected_rows, created_at, seeded_at
 		from lab_control.sandboxes
 		where sandbox_id = $1
@@ -209,6 +217,9 @@ func (manager *Manager) Delete(ctx context.Context, id string) error {
 	}
 	sandbox, err := manager.Get(ctx, id)
 	if err != nil {
+		if errors.Is(err, ErrSandboxNotFound) {
+			return nil
+		}
 		return err
 	}
 	if !strings.HasPrefix(sandbox.SchemaName, "lab_sbx_") {
@@ -222,6 +233,14 @@ func (manager *Manager) Delete(ctx context.Context, id string) error {
 	defer tx.Rollback(context.Background()) //nolint:errcheck
 	if _, err := tx.Exec(ctx, "drop schema if exists "+pgx.Identifier{sandbox.SchemaName}.Sanitize()+" cascade"); err != nil {
 		return fmt.Errorf("drop sandbox schema: %w", err)
+	}
+	if sandbox.RuntimeRole != "" {
+		if !strings.HasPrefix(sandbox.RuntimeRole, "lab_role_") {
+			return errors.New("refusing to delete a role not owned by the lab")
+		}
+		if _, err := tx.Exec(ctx, "drop role if exists "+pgx.Identifier{sandbox.RuntimeRole}.Sanitize()); err != nil {
+			return fmt.Errorf("drop sandbox runtime role: %w", err)
+		}
 	}
 	if _, err := tx.Exec(ctx, "delete from lab_control.sandboxes where sandbox_id = $1", id); err != nil {
 		return fmt.Errorf("delete sandbox registration: %w", err)
@@ -272,6 +291,7 @@ func scanSandbox(row rowScanner) (Sandbox, error) {
 	err := row.Scan(
 		&sandbox.ID,
 		&sandbox.SchemaName,
+		&sandbox.RuntimeRole,
 		&sandbox.DisplayName,
 		&sandbox.Kind,
 		&sandbox.Profile,
@@ -282,6 +302,21 @@ func scanSandbox(row rowScanner) (Sandbox, error) {
 		&sandbox.SeededAt,
 	)
 	return sandbox, err
+}
+
+func grantRuntimeAccess(ctx context.Context, tx pgx.Tx, schemaName, roleName string) error {
+	statements := []string{
+		"grant usage, create on schema " + pgx.Identifier{schemaName}.Sanitize() + " to " + pgx.Identifier{roleName}.Sanitize(),
+		"grant select, insert, update, delete on all tables in schema " + pgx.Identifier{schemaName}.Sanitize() + " to " + pgx.Identifier{roleName}.Sanitize(),
+		"grant usage, select, update on all sequences in schema " + pgx.Identifier{schemaName}.Sanitize() + " to " + pgx.Identifier{roleName}.Sanitize(),
+		"grant execute on all functions in schema " + pgx.Identifier{schemaName}.Sanitize() + " to " + pgx.Identifier{roleName}.Sanitize(),
+	}
+	for _, statement := range statements {
+		if _, err := tx.Exec(ctx, statement); err != nil {
+			return fmt.Errorf("grant sandbox runtime access: %w", err)
+		}
+	}
+	return nil
 }
 
 func newID() (string, error) {

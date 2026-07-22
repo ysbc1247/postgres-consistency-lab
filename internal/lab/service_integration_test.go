@@ -40,4 +40,17 @@ func TestLostUpdateReproductionAndAtomicFix(t *testing.T) {
 	if atomic.FinalBalance != 120 || !atomic.InvariantHolds || !atomic.ExpectationMet {
 		t.Fatalf("atomic result = %+v; want preserved balance 120", atomic)
 	}
+
+	for _, strategy := range []string{"optimistic_version", "select_for_update", "serializable_retry"} {
+		result, err := service.Run(ctx, "tx-lost-update", strategy)
+		if err != nil {
+			t.Fatalf("%s: %v", strategy, err)
+		}
+		if result.FinalBalance != 120 || !result.InvariantHolds || !result.ExpectationMet {
+			t.Fatalf("%s result = %+v; want preserved balance 120", strategy, result)
+		}
+		if strategy == "serializable_retry" && (result.Retries != 1 || result.SQLStates["40001"] != 1) {
+			t.Fatalf("serializable result = %+v; want one 40001 retry", result)
+		}
+	}
 }

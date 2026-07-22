@@ -19,6 +19,7 @@ Every implementation has a dedicated, detailed record:
 - [0001 - Go core and deterministic lost update](implementations/0001-go-core-lost-update/README.md)
 - [0002 - Agent rules and experiment platform plan](implementations/0002-agent-rules-platform-plan/README.md)
 - [0003 - Local sandbox control plane](implementations/0003-local-sandbox-control-plane/README.md)
+- [0004 - Interactive experiment and observability platform](implementations/0004-interactive-experiment-observability-platform/README.md)
 
 Future implementation documents must use the next sequence number and live at:
 

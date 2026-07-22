@@ -2,133 +2,139 @@
 
 ## Goal
 
-The lab should make database failure modes reproducible, measurable, and explainable. The architecture favors small scenario modules over a large framework so that each failure can be understood independently.
+The lab makes PostgreSQL correctness failures, lock behavior, plan changes, and
+operational pressure reproducible, measurable, and explainable. Adapters never
+own database behavior; one shared runtime makes CLI, HTTP/SSE, MCP, and the
+dashboard observe the same invariants and safety rules.
 
-## Components
+## Runtime Boundaries
 
 ```text
-CLI adapter ───────────────┐
-                           │
-MCP stdio adapter ─────────┼── Go Application Services ── PostgreSQL
-                           │          │                         │
-React dashboard ── HTTP API┘          │                         ├── Workload sandboxes
-                    └── SSE           │                         ├── Managed actors
-                                     │                         └── Control metadata
-                                     ├── Scenario runners
-                                     ├── Sandbox and actor services
-                                     ├── Workload and schema services
-                                     └── Observation and report services
+CLI ─────────────────────────┐
+                             │
+MCP stdio (32 tools) ────────┼── internal/platform.Runtime ── PostgreSQL 16
+                             │                │                    │
+React dashboard ── HTTP REST ┘                │                    ├─ lab_control metadata
+                  └─ ordered SSE              │                    └─ lab_sbx_* schemas
+                                              │
+                     ┌────────────────────────┼────────────────────────┐
+                     │                        │                        │
+            scenario/composer          actor/workload          query/monitoring
 ```
 
-The service boundary is the important part. Adapters translate input and output; they do not own scenario behavior.
+Go owns the services and PostgreSQL access. The React/Vite dashboard calls the
+loopback API and never receives database credentials. REST handles commands and
+snapshots; durable ordered SSE events invalidate client state. MCP uses stdio
+and invokes the same in-process services. CLI scenario comparisons use the
+same runtime and structured scenario reports.
 
-### CLI
+## Component Responsibilities
 
-The CLI supports:
+### Sandboxes And Database Boundary
 
-- `list`: show available scenarios.
-- `run <scenario>`: run one scenario with all or one strategy.
-- `--format json`: return structured results for automation.
+`internal/sandbox` verifies the lab marker, creates opaque `lab_sbx_*` schemas,
+and grants a generated non-login runtime role only its schema. Query Lab and
+composer invariant assertions use PostgreSQL extended-protocol execution under
+that role, a sandbox search path, read/write mode, timeouts, and result bounds.
+Typed index operations construct identifiers from inspected catalog metadata.
 
-Planned commands:
+### Control Plane
 
-- `run-all`: run all stable scenarios.
-- `report <scenario>`: write a markdown report with correctness and timing results.
+`internal/control` persists experiments, ordered events, actors, actor
+operations, workload samples, artifacts, and mutation audit in `lab_control`.
+State transitions use compare-and-update checks. Events are written before SSE
+fan-out and replay in sequence. Workload rows and scenario fixtures remain in
+disposable sandbox schemas; evidence remains in the control schema.
 
-### Dashboard, API, And MCP Adapters
+### Managed Actors And Composer
 
-The custom dashboard and MCP server share the same Go application services.
+Each actor owns one PostgreSQL connection, backend PID, cancellation context,
+TTL, and transaction state. Blocking operations return an operation handle
+instead of holding an adapter request. Observation joins `pg_stat_activity`,
+`pg_locks`, and `pg_blocking_pids` to registered identities.
 
-- The implemented dashboard uses REST for sandbox commands and snapshots; SSE is deferred until live experiments exist.
-- The implemented MCP adapter uses stdio transport and exposes the same sandbox manager as HTTP.
-- Mutations require registered, disposable sandbox schemas and a valid database marker.
-- The current adapters create, list, inspect, and delete built-in or custom sandboxes using shared scale profiles.
-- Long-lived transactions, actor TTL cleanup, live locks, workloads, typed custom DDL, and audit writes remain future slices.
+`internal/composer` opens one to eight actors and executes one to 64 explicit
+steps: begin, typed operation, barrier arrival/release, commit, rollback,
+SQLSTATE assertion, or read-only invariant assertion. An `expectBlocked`
+barrier polls until the exact actor is blocked and stores a snapshot filtered
+to the composition's actor IDs. Every exit path rolls back and closes actors.
 
-The complete contracts, lifecycle, endpoint groups, MCP tool groups, dashboard modules, and safety model are specified in [Experiment Platform Design](design/experiment-platform.md). The proposed production-shaped schema, indexes, functions, data distributions, workload profiles, and scale levels are specified in [Production Workload Model](design/production-workload-model.md).
+### Scenario Execution
 
-### ScenarioCatalog
+`internal/scenario` owns stable story, invariant, strategy, evidence, family,
+and status metadata. `internal/scenario/execution` owns the 16 asynchronous
+real-PostgreSQL comparison runners. Each strategy has deterministic barriers or
+catalog evidence, declares whether the invariant should hold, and returns
+metrics/evidence. Runners create only exact `scenario_*` objects inside one
+sandbox, store `scenario_report`, and remove those objects and sessions.
 
-The catalog owns scenario metadata:
+### Workloads, Queries, And Monitoring
 
-- stable scenario id.
-- failure family.
-- isolation levels to test.
-- expected failing behavior.
-- implemented fixes.
-- benchmark notes.
+`internal/workload` runs 12 presets or custom mixes over 14 reviewed operations
+with separate worker/connection limits, explicit phases, retries, SQLSTATEs,
+percentiles, operation/row/WAL/temp budgets, cancellation, and cleanup.
+Database WAL/temp deltas are conservative cluster-wide signals, not exact
+attribution.
 
-### DatabaseFixture
+`internal/querylab` executes one bounded statement, captures structured JSON
+plans, and performs typed create/drop index operations. `internal/monitoring`
+labels live gauges, cumulative counters, derived rates, sessions, locks, top
+queries, relations, functions, triggers, and maintenance progress.
 
-Each scenario owns its schema and seed data. Fixtures should be reset before each run so the same scenario can run in CI, local Docker, or a later cloud environment.
+### Aggregate Safety
 
-### ConcurrentActors
-
-Actors represent concurrent clients, workers, or transactions. They should use explicit barriers so failures are deterministic instead of timing accidents.
-
-For `tx-lost-update`, both actor transactions read the original balance and acknowledge a channel barrier before either update is released. This guarantees that the failure is caused by transaction behavior rather than scheduler luck.
-
-### ProbeCollectors
-
-Probes should collect:
-
-- transaction outcome.
-- final row state.
-- latency.
-- lock wait time when available.
-- `EXPLAIN (ANALYZE, BUFFERS)` output for index scenarios.
-- PostgreSQL error codes.
-
-### ReportWriter
-
-Reports should be markdown-first so they can be pasted into blog posts and portfolio pages.
+HTTP and MCP mutations take a shared runtime read lease. Emergency stop takes
+the write side, rejects new mutations, cancels active scenario/composition/
+workload/query work, rolls back registered actors, and verifies only lab-owned
+backends. No API accepts an arbitrary backend PID. Sandbox deletion refuses
+while a managed owner is active.
 
 ## Package Direction
 
 ```text
 cmd/
-├── pg-consistency-lab/       # CLI composition root
-├── pg-consistency-api/       # local HTTP composition root
-└── pg-consistency-mcp/       # local stdio MCP composition root
+├── pg-consistency-lab/       CLI composition root
+├── pg-consistency-api/       loopback HTTP/SSE composition root
+└── pg-consistency-mcp/       stdio MCP composition root
 
 internal/
-├── actor/                    # future managed transaction actors
-├── api/                      # implemented sandbox HTTP adapter; SSE future
-├── cli/                      # human-facing adapter
-├── database/                 # PostgreSQL configuration
-├── experiment/               # future run lifecycle
-├── lab/                      # transport-neutral application service
-├── mcpserver/                # implemented sandbox MCP adapter
-├── observation/              # future PostgreSQL evidence collectors
-├── sandbox/                  # implemented disposable schema lifecycle and profiles
-├── scenario/                 # metadata, results, runner contract
-│   ├── transaction/
-│   ├── lock/
-│   └── index/
-├── probe/                    # future evidence collectors
-├── report/                   # future report writer/repository
-├── schema/                   # future table/index/function operations
-└── workload/                 # future data and traffic generator
+├── actor/                    managed connections, operations, lock evidence
+├── api/                      REST and replayable SSE adapter
+├── cli/                      scenario-list/run adapter
+├── composer/                 bounded multi-actor scheduler and assertions
+├── control/                  durable lifecycle, events, audit, artifacts
+├── database/                 marked PostgreSQL pool configuration
+├── lab/                      legacy lost-update service facade
+├── mcpserver/                32-tool structured stdio adapter
+├── monitoring/               PostgreSQL operational snapshots
+├── platform/                 shared service composition and emergency lease
+├── querylab/                 bounded SQL, plans, typed indexes
+├── sandbox/                  disposable schema/profile lifecycle
+├── scenario/
+│   ├── execution/            all catalog comparison runners
+│   └── transaction/lostupdate/
+└── workload/                 bounded concurrent traffic and evidence
 ```
 
-Create these directories only when their first vertical slice is implemented.
+Core services do not import dashboard, HTTP, MCP, or CLI transport types.
 
-## Scaling Path
+## Public Adapter Contracts
 
-The project should start as a single-process test harness. Only add distributed workers when a scenario actually needs them.
-
-Future scaling options:
-
-- run scenarios against multiple PostgreSQL versions.
-- compare PostgreSQL and MySQL behavior.
-- publish selected, reviewed benchmark artifacts with tagged releases.
-- run heavier benchmarks on an EC2 instance with fixed instance type.
+- CLI: `list`; `run <scenario> [--strategy ...] [--format text|json]`.
+- HTTP: discovery/sandboxes, `POST /scenario-runs`, `POST /compositions`,
+  experiments/artifacts, actors/operations/locks, workloads, queries/indexes,
+  monitoring, SSE, and emergency stop under `/api/v1`.
+- MCP: 32 structured tools including `lab_run_scenario` and
+  `lab_run_composition`; no shell or CLI-output parsing.
+- Dashboard: ten evidence-backed pages. Scenarios runs all 16 comparisons;
+  Transaction & Lock Lab includes direct actor controls and JSON composition.
 
 ## Design Constraints
 
-- Prefer deterministic barriers over sleeps.
-- Prefer real PostgreSQL over mocks.
-- Each scenario must fail before it is fixed.
-- A benchmark without correctness checks is not accepted.
-- A correctness test without a production-style story is not accepted.
-- Core packages must not depend on CLI or MCP transport types.
+- Prefer explicit barriers and state machines over sleeps.
+- Use real PostgreSQL for behavior evidence.
+- A broken strategy must violate its invariant in the expected way.
+- A fixed strategy must preserve the invariant and expose its trade-off.
+- Do not infer production capacity from smoke latency or warm-cache plans.
+- Keep every mutation bounded, audited, cancellable where asynchronous, and
+  scoped to registered lab ownership.

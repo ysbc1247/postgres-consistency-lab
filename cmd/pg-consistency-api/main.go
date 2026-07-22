@@ -12,7 +12,7 @@ import (
 
 	"github.com/ysbc1247/postgres-consistency-lab/internal/api"
 	"github.com/ysbc1247/postgres-consistency-lab/internal/database"
-	"github.com/ysbc1247/postgres-consistency-lab/internal/sandbox"
+	"github.com/ysbc1247/postgres-consistency-lab/internal/platform"
 )
 
 func main() {
@@ -27,11 +27,18 @@ func main() {
 	}
 	defer pool.Close()
 
-	manager := sandbox.NewManager(pool)
-	if err := manager.VerifyLab(ctx); err != nil {
+	runtime := platform.New(pool)
+	if err := runtime.Sandboxes.VerifyLab(ctx); err != nil {
 		logger.Error("verify lab marker", "error", err, "hint", "run make bootstrap")
 		os.Exit(1)
 	}
+	defer func() {
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := runtime.Close(cleanupCtx); err != nil {
+			logger.Error("clean up managed runtime", "error", err)
+		}
+	}()
 
 	address := os.Getenv("API_ADDR")
 	if address == "" {
@@ -39,7 +46,7 @@ func main() {
 	}
 	server := &http.Server{
 		Addr:              address,
-		Handler:           api.NewServer(manager, logger),
+		Handler:           api.NewPlatformServer(runtime, logger),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      20 * time.Minute,

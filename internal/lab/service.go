@@ -23,11 +23,17 @@ func New(pool *pgxpool.Pool) *Service {
 }
 
 func (service *Service) Strategies(scenarioID string) ([]string, error) {
-	runner, err := service.runner(scenarioID)
-	if err != nil {
-		return nil, err
+	metadata, ok := scenario.Lookup(scenarioID)
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", scenario.ErrUnknownScenario, scenarioID)
 	}
-	return append([]string(nil), runner.Strategies()...), nil
+	if metadata.Status != scenario.StatusImplemented {
+		return nil, fmt.Errorf("%w: %s", scenario.ErrNotImplemented, scenarioID)
+	}
+	if runner, ok := service.runners[scenarioID]; ok {
+		return append([]string(nil), runner.Strategies()...), nil
+	}
+	return append([]string(nil), metadata.Strategies...), nil
 }
 
 func (service *Service) Run(ctx context.Context, scenarioID, strategy string) (scenario.Result, error) {

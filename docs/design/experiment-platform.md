@@ -13,7 +13,15 @@ The clients must not implement database behavior independently. They share one G
 
 ## Implementation Status
 
-The first sandbox vertical slice is implemented. It provides the database marker, `lab_control` registry, generated `lab_sbx_*` schemas, built-in and custom sandbox kinds, smoke and guarded local profiles, a loopback HTTP API, a React dashboard, and five MCP stdio tools over the shared Go manager. Managed actors, audit writes, SSE, workloads, custom DDL, query execution, and emergency stop remain design requirements rather than implemented behavior. See [implementation 0003](../implementations/0003-local-sandbox-control-plane/README.md).
+The local experiment platform is implemented through the complete interactive
+vertical slice: managed actors and real lock evidence, a bounded multi-actor
+transaction composer, all 16 deterministic broken-versus-fixed catalog
+scenarios, durable audit/events and SSE replay, bounded workloads, Query Lab,
+typed index changes, PostgreSQL monitoring, history/cancellation, aggregate
+emergency stop, a ten-workspace React dashboard, and 32 MCP stdio tools over
+shared Go services. Function creation, arbitrary server control, heavy scale,
+cross-process emergency coordination, and remote security remain out of scope.
+See [implementation 0004](../implementations/0004-interactive-experiment-observability-platform/README.md).
 
 ## Assumptions
 
@@ -98,35 +106,34 @@ cmd/
 └── pg-consistency-mcp/       MCP stdio composition root
 
 internal/
-├── actor/                    managed database sessions
+├── actor/                    managed database sessions and lock evidence
 ├── api/                      HTTP and SSE adapter
 ├── cli/                      CLI adapter
+├── composer/                 bounded multi-actor barrier scheduler
+├── control/                  lifecycle, events, audit, artifacts
 ├── database/                 connection and transaction primitives
-├── experiment/               run lifecycle and events
 ├── lab/                      application facade
-├── mcp/                      MCP adapter
-├── observation/              pg_stat and lock collectors
-├── report/                   report generation
-├── safety/                   marker, limits, cancellation
+├── mcpserver/                MCP adapter
+├── monitoring/               pg_stat and lock collectors
+├── platform/                 shared composition and emergency-stop lease
+├── querylab/                 bounded SQL, plans, and typed indexes
 ├── sandbox/                  disposable schema lifecycle
-├── scenario/                 predefined deterministic scenarios
-├── schema/                   table, index, function operations
+├── scenario/execution/       predefined deterministic scenario runners
 └── workload/                 data generation and traffic execution
 
-dashboard/
-├── src/api/
-├── src/components/
-├── src/features/
-├── src/pages/
-└── src/types/
+dashboard/src/
+├── api/
+├── components/
+├── hooks/
+├── pages/
+└── domain.ts
 
-db/
-├── control/
-├── workload/
-└── extensions/
+db/bootstrap/
+└── 001_lab_control.sql
 ```
 
-Directories should be created only as their first vertical slice is implemented.
+This tree is implemented. New boundaries should still be created only with
+their first real vertical slice.
 
 ## PostgreSQL Ownership Boundaries
 
@@ -149,7 +156,7 @@ Every mutating service validates this marker after connecting. A missing or inva
 
 `lab_control` stores durable metadata, not workload rows.
 
-Planned tables:
+Implemented tables:
 
 | Table | Purpose |
 | --- | --- |
@@ -203,12 +210,13 @@ creating -> ready -> busy -> cleaning -> deleted
 
 ### Experiment
 
-An experiment coordinates one scenario or user-defined action sequence.
+An experiment coordinates a scenario, composition, workload, query, index, or
+manual operation.
 
 Fields include:
 
 - experiment ID and sandbox ID;
-- type: scenario, workload, schema, query, function, or manual;
+- type: scenario, composition, workload, schema, query, function, or manual;
 - definition and normalized parameters;
 - invariant and expected outcome;
 - status and cancellation reason;
@@ -320,7 +328,9 @@ Snapshots should include collection time and PostgreSQL version. The UI must dis
 
 ## HTTP API
 
-The HTTP API is required. It owns authentication for future remote use, input validation, safety checks, stable errors, async lifecycle, and SSE publication.
+The loopback HTTP API owns input validation, safety checks, stable errors,
+async lifecycle, and SSE publication. It has no remote authentication; adding
+a remote deployment requires a separate security design.
 
 ### Response Shape
 
@@ -340,49 +350,49 @@ Commands return domain objects or operation handles. Errors use a stable shape:
 
 Raw PostgreSQL messages should be sanitized but SQLSTATE should be retained when useful.
 
-### Planned Endpoint Groups
+### Implemented Endpoint Groups
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /v1/health` | process and database readiness |
-| `GET /v1/capabilities` | limits, extensions, PostgreSQL version |
-| `GET /v1/scenarios` | scenario catalog |
-| `POST /v1/sandboxes` | create sandbox |
-| `GET /v1/sandboxes/{id}` | inspect sandbox |
-| `DELETE /v1/sandboxes/{id}` | cleanup sandbox |
-| `POST /v1/sandboxes/{id}/seed` | seed a profile asynchronously |
-| `GET /v1/sandboxes/{id}/schema` | tables, indexes, functions, sizes |
-| `POST /v1/experiments` | create and start experiment |
-| `GET /v1/experiments/{id}` | status and results |
-| `POST /v1/experiments/{id}/cancel` | bounded cancellation |
-| `POST /v1/actors` | open actor |
-| `POST /v1/actors/{id}/begin` | begin transaction |
-| `POST /v1/actors/{id}/operations` | execute bounded operation |
-| `POST /v1/actors/{id}/commit` | commit transaction |
-| `POST /v1/actors/{id}/rollback` | rollback transaction |
-| `DELETE /v1/actors/{id}` | close actor |
-| `GET /v1/locks` | current managed lock graph |
-| `GET /v1/activity` | managed activity snapshot |
-| `POST /v1/workloads` | start workload |
-| `POST /v1/workloads/{id}/cancel` | stop workload |
-| `POST /v1/query/explain` | bounded explain execution |
-| `POST /v1/schema/indexes` | create index operation |
-| `DELETE /v1/schema/indexes/{id}` | drop sandbox index |
-| `POST /v1/schema/functions` | create sandbox function |
-| `POST /v1/sql/execute` | bounded sandbox SQL |
-| `GET /v1/events` | SSE event stream |
-| `POST /v1/emergency-stop` | stop all managed operations |
-
-Endpoint names may be refined during implementation, but service boundaries and safety semantics should remain.
+| `GET /api/v1/health`, `/profiles`, `/capabilities`, `/scenarios` | readiness and discovery |
+| `POST /api/v1/scenario-runs` | start one asynchronous broken/fixed catalog comparison |
+| `POST /api/v1/compositions` | start one bounded actor/barrier/assertion schedule |
+| `GET, POST /api/v1/sandboxes` | list or create sandboxes |
+| `GET /api/v1/sandboxes/{id}/schema` | tables, indexes, functions, and sizes |
+| `DELETE /api/v1/sandboxes/{id}` | idempotent protected cleanup |
+| `GET /api/v1/experiments[/{id}]` | list or inspect durable experiments |
+| `POST /api/v1/experiments/{id}/cancel` | cancel a managed workload/query experiment |
+| `GET /api/v1/experiments/{id}/artifacts` | bounded evidence artifacts |
+| `GET, POST /api/v1/actors` | list or open actors |
+| `GET, DELETE /api/v1/actors/{id}` | inspect or close actor |
+| `POST /api/v1/actors/{id}/{begin,commit,rollback,cancel}` | transaction and cancellation lifecycle |
+| `POST /api/v1/actors/{id}/operations` | submit an asynchronous bounded operation |
+| `GET /api/v1/actor-operations/{id}` | inspect operation completion |
+| `GET /api/v1/locks`, `/activity` | managed activity and lock graph |
+| `GET /api/v1/workload-presets` | predefined bounded configurations |
+| `GET, POST /api/v1/workloads` | list or start workloads |
+| `GET /api/v1/workloads/{id}` | live/durable workload evidence |
+| `POST /api/v1/workloads/{id}/cancel` | stop and await worker cleanup |
+| `GET /api/v1/monitoring` | labeled PostgreSQL operational snapshot |
+| `POST /api/v1/queries` | start bounded SQL or JSON `EXPLAIN` |
+| `GET /api/v1/queries/{id}` | inspect query/plan result |
+| `POST /api/v1/queries/{id}/cancel` | cancel a running statement |
+| `POST /api/v1/indexes`, `DELETE /api/v1/indexes/{name}` | typed index operations |
+| `GET /api/v1/events` | replayable SSE stream |
+| `POST /api/v1/emergency-stop` | stop all process-owned managed operations |
 
 ## SSE Event Model
 
-SSE is sufficient for live one-way updates. Events should contain an increasing sequence number and support reconnect with `Last-Event-ID`.
+SSE supplies live one-way updates. Events contain an increasing PostgreSQL
+identity and reconnect through `Last-Event-ID` or the query fallback.
 
 Event types:
 
 - `sandbox.status.changed`;
 - `experiment.status.changed`;
+- `composer.barrier.arrived`;
+- `composer.barrier.released`;
+- `composer.step.completed`;
 - `actor.status.changed`;
 - `actor.operation.completed`;
 - `lock.graph.changed`;
@@ -392,7 +402,9 @@ Event types:
 - `safety.limit.reached`;
 - `emergency_stop.completed`.
 
-SSE is not the durable audit log. Events may be replayed from a bounded in-memory buffer initially, while important lifecycle transitions are stored in `lab_control`.
+SSE is not the audit log. Events are persisted before fan-out, retain a bounded
+database window, and replay at most 500 rows; mutation audit is stored
+separately in `lab_control.audit_log`.
 
 ## MCP Server
 
@@ -406,50 +418,53 @@ The MCP server is an adapter over application services. It must not execute shel
 - progress notifications for long operations when supported;
 - no remote OAuth until an HTTP deployment exists.
 
-### Planned Tool Groups
+### Implemented Tool Groups
 
 Discovery and inspection:
 
 - `lab_list_capabilities`
 - `lab_list_scenarios`
-- `lab_get_scenario`
-- `lab_get_sandbox`
-- `lab_inspect_schema`
-- `lab_inspect_activity`
+- `lab_run_scenario`
+- `lab_run_composition`
+- `lab_list_scale_profiles`
+- `lab_list_sandboxes`
+- `lab_inspect_sandbox_schema`
 - `lab_inspect_locks`
+- `lab_inspect_database`
 - `lab_get_experiment`
 - `lab_get_workload`
 
 Sandbox and data:
 
 - `lab_create_sandbox`
-- `lab_seed_sandbox`
-- `lab_reset_sandbox`
 - `lab_delete_sandbox`
 
 Managed actors:
 
 - `lab_open_actor`
+- `lab_list_actors`
+- `lab_inspect_actor`
 - `lab_begin_actor`
 - `lab_execute_actor`
 - `lab_commit_actor`
 - `lab_rollback_actor`
+- `lab_cancel_actor`
 - `lab_close_actor`
 
 Scenarios and workloads:
 
-- `lab_run_scenario`
+- `lab_list_workloads`
 - `lab_start_workload`
 - `lab_cancel_workload`
+- `lab_cancel_experiment`
 
 Schema and query experimentation:
 
-- `lab_create_table`
 - `lab_create_index`
 - `lab_drop_index`
-- `lab_create_function`
-- `lab_explain_query`
-- `lab_execute_sql`
+- `lab_start_query`
+- `lab_get_query`
+- `lab_cancel_query`
 
 Safety:
 
@@ -480,7 +495,8 @@ Shows:
 
 ### Scenario Catalog
 
-Shows predefined scenarios, invariants, supported strategies, expected failures, required dataset, and latest run evidence.
+Shows all 16 predefined scenarios, stories, invariants, broken/fixed strategies,
+evidence contracts, live status, run controls, and the latest report artifact.
 
 ### Lock Lab
 
@@ -492,6 +508,13 @@ Provides actor controls and a live wait graph:
 - blocker chain and wait duration;
 - begin, execute, hold, commit, rollback, close;
 - emergency stop.
+
+The same page also provides a JSON transaction composer for one to eight actors
+and up to 64 begin, operation, barrier, release, commit, rollback, SQLSTATE, and
+invariant steps. Expected-blocked barriers preserve an actor-scoped real lock
+snapshot before release. Reviewed templates cover row blocking, bounded lock
+timeout, long and idle transactions, opposite-order deadlock, stable ordering,
+advisory contention, DDL blocking, and four-actor hot-row pressure.
 
 ### Workload Studio
 
@@ -537,7 +560,13 @@ Arbitrary experimentation needs SQL access, but the first implementation must be
 - audit normalized statement, not secrets;
 - optional `EXPLAIN` preview before expensive execution.
 
-A PostgreSQL parser is preferable to regex when this feature is implemented. Until then, expose typed operations rather than pretending string checks are a secure SQL sandbox.
+The implemented boundary uses the PostgreSQL extended protocol, one statement,
+an explicit execution mode, a sandbox non-login role, `search_path`, timeouts,
+and row/byte limits. A conservative lexical classifier rejects transaction,
+role, database, server, filesystem, replication, and extension control. This is
+a local guardrail, not a substitute for a full PostgreSQL parser or remote
+tenant isolation; schema mutations that need stronger guarantees use typed
+index operations.
 
 ## Safety And Emergency Stop
 

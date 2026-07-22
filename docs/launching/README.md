@@ -87,7 +87,7 @@ curl -fsS http://127.0.0.1:8080/api/v1/health
 Expected response:
 
 ```json
-{"status":"ok"}
+{"database":{"ready":true},"mutationsEnabled":true,"status":"ok"}
 ```
 
 ### 3. Start The Dashboard In Terminal 2
@@ -153,9 +153,12 @@ make mcp
 ```
 
 Keep the process attached for as long as its MCP client needs it. The server
-exposes tools to list profiles and to create, list, inspect, and delete
-sandboxes. Application logs go to stderr so stdout remains available for the
-MCP protocol. Press `Ctrl-C` to stop a manual launch.
+exposes 32 tools spanning profiles, capabilities, executable scenarios,
+transaction compositions, sandboxes, actors, locks, workloads, bounded
+queries, typed indexes, monitoring, experiment
+artifacts/cancellation, and emergency stop. Application logs go to stderr so
+stdout remains available for the MCP protocol. Press `Ctrl-C` to stop a manual
+launch.
 
 Only one client should own a given MCP process. The API, dashboard, and MCP
 server may run at the same time because they share the sandbox service through
@@ -167,6 +170,8 @@ separate processes.
 docker compose ps
 curl -fsS http://127.0.0.1:8080/api/v1/health
 curl -fsS http://127.0.0.1:5173/api/v1/profiles
+curl -fsS http://127.0.0.1:8080/api/v1/capabilities
+curl -fsS http://127.0.0.1:8080/api/v1/monitoring
 ```
 
 Expected state:
@@ -175,6 +180,7 @@ Expected state:
   `127.0.0.1`;
 - the API health request returns `{"status":"ok"}`;
 - the dashboard proxy returns the profile array;
+- capabilities and PostgreSQL monitoring return structured live snapshots;
 - any CLI command has exited after printing its result;
 - an MCP process is present only while an MCP client is using it.
 

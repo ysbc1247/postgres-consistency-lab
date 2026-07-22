@@ -39,9 +39,16 @@ password: lab
 make fmt
 make test
 make test-integration
+make dashboard-typecheck
+make dashboard-test
+make dashboard-build
 ```
 
-`make test` runs database-free unit tests. `make test-integration` starts PostgreSQL and runs the real concurrency scenario against it.
+`make test` runs database-free unit tests. `make test-integration` starts
+PostgreSQL and runs the real concurrency, workload, query, API, platform, and
+MCP integration tests against it. Targeted race coverage should use
+`go test -race -count=1 -p 1 -tags=integration` for the concurrency-owning
+packages as recorded in implementation 0004.
 
 ## Run The CLI
 
@@ -49,6 +56,7 @@ make test-integration
 make run ARGS="list"
 make run ARGS="run tx-lost-update"
 make run ARGS="run tx-lost-update --strategy atomic --format json"
+make run ARGS="run event-transactional-outbox --format json"
 ```
 
 If using a host Go installation:
@@ -88,23 +96,30 @@ rtk make dashboard-build
 rtk make mcp
 ```
 
-The MCP server uses stdio, calls the same sandbox manager as the API, and logs only to stderr. Its current tools list scale profiles and create, list, inspect, or delete sandboxes.
+The MCP server uses stdio, composes the same platform runtime as the API, and
+logs only to stderr. Its 32 structured tools cover profiles, capabilities,
+executable scenarios, transaction compositions, sandboxes, actors, locks,
+workloads, bounded queries, typed indexes,
+database/function/trigger inspection, experiment history/artifacts,
+cancellation, and emergency stop.
 
 ## Sandbox Profiles
 
 - `smoke` is the default fast correctness and schema-exploration profile.
 - `local` provides materially larger planner and workload scale. A built-in `basic` sandbox requires explicit `confirmLocal` acknowledgement before seeding.
-- `custom` creates an empty registered schema so built-in and user-designed objects can coexist. Typed custom DDL operations are not implemented yet.
+- `custom` creates an empty registered schema. Query Lab provides bounded SQL
+  and Index Studio provides typed create/drop operations; arbitrary DDL and
+  function creation are intentionally not exposed.
 
 ## Scenario Implementation Workflow
 
 1. Add or update the scenario write-up under `scenarios/`.
-2. Add metadata to `ScenarioCatalog`.
-3. Create the failing database fixture.
-4. Write the deterministic failing test.
-5. Implement one fix.
-6. Add benchmark/report output.
-7. Update `docs/scenarios.md` with current status.
+2. Add story, invariant, strategy, and evidence metadata to `ScenarioCatalog`.
+3. Implement the fixture and runner in `internal/scenario/execution`.
+4. Write the deterministic real-PostgreSQL failing and fixed test.
+5. Verify cleanup removes exact `scenario_*` objects and sessions.
+6. Expose the same structured result through CLI, HTTP/SSE, MCP, and dashboard.
+7. Update the implementation record and `docs/scenarios.md`.
 
 The broken implementation is expected to violate its invariant. The test passes only when that violation is reproduced exactly; unexpected success is also a failure because it means the scenario stopped being deterministic.
 
