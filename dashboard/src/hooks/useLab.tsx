@@ -12,11 +12,19 @@ interface LabState {
   workloads: WorkloadRun[]
   experiments: Experiment[]
   monitoring?: MonitoringSnapshot
+  monitoringHistory: MonitoringSnapshot[]
   locks?: LockSnapshot
   activeSandboxId: string
   setActiveSandboxId: (id: string) => void
   sseState: 'connecting' | 'connected' | 'disconnected'
   lastEvent?: LabEvent
+  events: LabEvent[]
+  livePaused: boolean
+  setLivePaused: (paused: boolean) => void
+  timeWindowSeconds: number
+  setTimeWindowSeconds: (seconds: number) => void
+  selectedTimestamp?: string
+  setSelectedTimestamp: (timestamp?: string) => void
   error: string
   clearError: () => void
   reportError: (reason: unknown) => void
@@ -36,10 +44,15 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const [workloads, setWorkloads] = useState<WorkloadRun[]>([])
   const [experiments, setExperiments] = useState<Experiment[]>([])
   const [monitoring, setMonitoring] = useState<MonitoringSnapshot>()
+  const [monitoringHistory, setMonitoringHistory] = useState<MonitoringSnapshot[]>([])
   const [locks, setLocks] = useState<LockSnapshot>()
   const [activeSandboxId, setActiveSandbox] = useState(() => localStorage.getItem('pcl.activeSandbox') ?? '')
   const [sseState, setSSEState] = useState<LabState['sseState']>('connecting')
   const [lastEvent, setLastEvent] = useState<LabEvent>()
+  const [events, setEvents] = useState<LabEvent[]>([])
+  const [livePaused, setLivePaused] = useState(false)
+  const [timeWindowSeconds, setTimeWindowSeconds] = useState(60)
+  const [selectedTimestamp, setSelectedTimestamp] = useState<string>()
   const [error, setError] = useState('')
   const refreshTimer = useRef<number | undefined>(undefined)
   const lastEventID = useRef(0)
@@ -77,9 +90,10 @@ export function LabProvider({ children }: { children: ReactNode }) {
     setWorkloads(nextWorkloads)
     setExperiments(nextExperiments)
     setMonitoring(nextMonitoring)
+    if (!livePaused) setMonitoringHistory((current) => boundedAppend(current, nextMonitoring, 240, (item) => item.collectedAt))
     setLocks(nextLocks)
     setHealth((current) => current ? { ...current, database: { ready: true } } : current)
-  }, [activeSandboxId])
+  }, [activeSandboxId, livePaused])
 
   useEffect(() => { refresh().catch(reportError) }, [refresh, reportError])
   useEffect(() => { if (sandboxes.length || activeSandboxId) refreshLive().catch(reportError) }, [activeSandboxId, refreshLive, reportError, sandboxes.length])
@@ -105,6 +119,7 @@ export function LabProvider({ children }: { children: ReactNode }) {
         const event = JSON.parse(message.data) as LabEvent
         lastEventID.current = event.id
         setLastEvent(event)
+        if (!livePaused) setEvents((current) => boundedAppend(current, event, 500, (item) => String(item.id)))
       } catch { /* authoritative refresh below is still safe */ }
       if (refreshTimer.current) window.clearTimeout(refreshTimer.current)
       refreshTimer.current = window.setTimeout(() => {
@@ -119,14 +134,21 @@ export function LabProvider({ children }: { children: ReactNode }) {
       source.close()
       if (refreshTimer.current) window.clearTimeout(refreshTimer.current)
     }
-  }, [refresh, refreshLive, reportError])
+  }, [refresh, refreshLive, reportError, livePaused])
 
   const value = useMemo<LabState>(() => ({
-    health, profiles, sandboxes, scenarios, presets, actors, workloads, experiments, monitoring, locks,
-    activeSandboxId, setActiveSandboxId, sseState, lastEvent, error, clearError, reportError, refresh, refreshLive,
-  }), [health, profiles, sandboxes, scenarios, presets, actors, workloads, experiments, monitoring, locks, activeSandboxId, setActiveSandboxId, sseState, lastEvent, error, clearError, reportError, refresh, refreshLive])
+    health, profiles, sandboxes, scenarios, presets, actors, workloads, experiments, monitoring, monitoringHistory, locks,
+    activeSandboxId, setActiveSandboxId, sseState, lastEvent, events, livePaused, setLivePaused, timeWindowSeconds,
+    setTimeWindowSeconds, selectedTimestamp, setSelectedTimestamp, error, clearError, reportError, refresh, refreshLive,
+  }), [health, profiles, sandboxes, scenarios, presets, actors, workloads, experiments, monitoring, monitoringHistory, locks, activeSandboxId, setActiveSandboxId, sseState, lastEvent, events, livePaused, timeWindowSeconds, selectedTimestamp, error, clearError, reportError, refresh, refreshLive])
 
   return <LabContext.Provider value={value}>{children}</LabContext.Provider>
+}
+
+export function boundedAppend<T>(current: T[], item: T, limit: number, identity: (value: T) => string): T[] {
+  if (current.length > 0 && identity(current[current.length - 1]) === identity(item)) return current
+  const next = [...current, item]
+  return next.length > limit ? next.slice(next.length - limit) : next
 }
 
 export function useLab() {

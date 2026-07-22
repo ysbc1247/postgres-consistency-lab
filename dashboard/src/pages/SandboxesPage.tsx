@@ -3,6 +3,9 @@ import { api } from '../api/client'
 import { Empty, compact, format } from '../components/Metric'
 import { useLab } from '../hooks/useLab'
 import type { SandboxKind, SchemaSummary } from '../domain'
+import type { SandboxTopology } from '../domain'
+import { EvidencePanel } from '../visualization/Primitives'
+import { TopologyMap } from '../visualization/Graphs'
 
 export function SandboxesPage() {
   const { profiles, sandboxes, activeSandboxId, setActiveSandboxId, refresh, reportError } = useLab()
@@ -12,6 +15,8 @@ export function SandboxesPage() {
   const [seed, setSeed] = useState(42)
   const [confirmLocal, setConfirmLocal] = useState(false)
   const [summaries, setSummaries] = useState<Record<string, SchemaSummary>>({})
+  const [topologies, setTopologies] = useState<Record<string, SandboxTopology>>({})
+  const [selectedTable, setSelectedTable] = useState('')
   const [busy, setBusy] = useState(false)
   const selectedProfile = useMemo(() => profiles.find((item) => item.name === profile), [profile, profiles])
 
@@ -20,7 +25,7 @@ export function SandboxesPage() {
     try { const created = await api.createSandbox({ displayName, kind, profile, seed, confirmLocal }); setActiveSandboxId(created.id); await refresh() }
     catch (reason) { reportError(reason) } finally { setBusy(false) }
   }
-  async function inspect(id: string) { try { const summary = await api.inspectSandbox(id); setSummaries((current) => ({ ...current, [id]: summary })) } catch (reason) { reportError(reason) } }
+  async function inspect(id: string) { try { const [summary, topology] = await Promise.all([api.inspectSandbox(id), api.topology(id)]); setSummaries((current) => ({ ...current, [id]: summary })); setTopologies((current) => ({ ...current, [id]: topology })); setSelectedTable(topology.tables[0]?.name ?? '') } catch (reason) { reportError(reason) } }
   async function remove(id: string) { if (!window.confirm('Delete this registered sandbox schema and every object inside it?')) return; try { await api.deleteSandbox(id); await refresh() } catch (reason) { reportError(reason) } }
 
   return <div className="page-stack">
@@ -48,5 +53,9 @@ export function SandboxesPage() {
         })}</div>
       </section>
     </section>
+    {topologies[activeSandboxId] && <EvidencePanel eyebrow="Catalog topology" title={topologies[activeSandboxId].schemaName} description="Relations, foreign keys, heap/index/TOAST ownership, functions, and triggers come from bounded PostgreSQL catalog queries." badge={<span className="timestamp">Sampled {new Date(topologies[activeSandboxId].collectedAt).toLocaleTimeString()}</span>}>
+      <TopologyMap topology={topologies[activeSandboxId]} selected={selectedTable} onSelect={setSelectedTable} />
+      {selectedTable && <div className="topology-inspector"><div><p className="kicker">Selected relation</p><h3>{selectedTable}</h3><div className="pill-row">{topologies[activeSandboxId].columns.filter((column) => column.table === selectedTable).map((column) => <span className={`pill ${column.primaryKey ? 'ready' : ''}`} key={column.name}>{column.name} · {column.dataType}{column.primaryKey ? ' · PK' : ''}</span>)}</div></div><dl className="evidence-dl"><div><dt>Indexes</dt><dd>{topologies[activeSandboxId].indexes.filter((index) => index.table === selectedTable).map((index) => index.name).join(', ') || 'none'}</dd></div><div><dt>Triggers</dt><dd>{topologies[activeSandboxId].triggers.filter((trigger) => trigger.table === selectedTable).map((trigger) => trigger.name).join(', ') || 'none'}</dd></div><div><dt>Foreign keys</dt><dd>{topologies[activeSandboxId].foreignKeys.filter((foreignKey) => foreignKey.fromTable === selectedTable || foreignKey.toTable === selectedTable).length}</dd></div></dl></div>}
+    </EvidencePanel>}
   </div>
 }

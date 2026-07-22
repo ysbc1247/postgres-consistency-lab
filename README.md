@@ -74,9 +74,10 @@ rtk make dashboard
 ```
 
 Open `http://127.0.0.1:5173` to create a sandbox, hold real transactions and
-  locks, compose deterministic multi-actor schedules, run every scenario,
-  generate bounded traffic, capture query plans, compare indexes, inspect
-PostgreSQL statistics, and preserve experiment evidence. The API remains
+locks, compose deterministic multi-actor schedules, run every scenario,
+generate bounded traffic, capture query plans, compare indexes, inspect
+PostgreSQL statistics, replay durable evidence, and correlate it in a shared
+visual experiment workspace. The API remains
 loopback-only at `http://127.0.0.1:8080`. Start the same platform services as an
 MCP stdio server with `rtk make mcp`.
 
@@ -113,6 +114,7 @@ verification, shutdown, reset, and troubleshooting steps. See
 │   ├── sandbox/
 │   ├── scenario/
 │   │   └── execution/
+│   ├── visualization/
 │   └── workload/
 ├── docs/
 │   ├── README.md
@@ -160,10 +162,18 @@ The interactive platform is implemented as one shared Go runtime:
 - Index Studio performs typed sandbox-only index changes and protects
   constraint-owned indexes;
 - Database Monitoring exposes labeled gauges, cumulative counters, rates,
-  sessions, locks, top queries, relations, functions, triggers, and progress;
+  sessions, locks, top queries, relations, functions, triggers, progress,
+  session-state distributions, and wait-event distributions;
+- workload samples preserve exact interval counters, fixed-bucket latency
+  histograms, worker and pool state, operation/SQLSTATE deltas, and bounded hot
+  targets;
+- sandbox topology and experiment replay endpoints expose structured tables,
+  foreign keys, indexes, functions, triggers, events, phase ranges, plans,
+  workload evidence, and explicit unavailable fields;
 - ordered SSE replay, durable history/artifacts, mutation audit, experiment
   cancellation, and global emergency stop are shared by HTTP and 32 MCP tools;
-- the dashboard contains ten dense operational pages and uses no fake data.
+- the dashboard contains eleven evidence-backed pages, including a correlated
+  Experiment Workspace, and uses no fake data.
 
 The built-in smoke profile provides 11 related tables, index-rich access paths,
 three functions, two triggers, queues, outbox events, and request history. The
@@ -171,7 +181,8 @@ larger local profile requires explicit confirmation.
 
 The complete implementation, measured demonstrations, safety limits, and
 honest limitations are recorded in
-[implementation 0004](docs/implementations/0004-interactive-experiment-observability-platform/README.md).
+[implementation 0004](docs/implementations/0004-interactive-experiment-observability-platform/README.md)
+and [implementation 0005](docs/implementations/0005-visual-experiment-observability/README.md).
 
 ## Definition Of Done For A Scenario
 

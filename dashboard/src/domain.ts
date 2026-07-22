@@ -1,5 +1,5 @@
 export type SandboxKind = 'basic' | 'custom'
-export type PageID = 'overview' | 'sandboxes' | 'scenarios' | 'locks' | 'workloads' | 'query' | 'indexes' | 'functions' | 'monitoring' | 'history'
+export type PageID = 'overview' | 'workspace' | 'sandboxes' | 'scenarios' | 'locks' | 'workloads' | 'query' | 'indexes' | 'functions' | 'monitoring' | 'history'
 
 export interface Profile {
   name: string
@@ -35,6 +35,17 @@ export interface SchemaSummary {
   functions: number
   estimatedRows: number
   totalBytes: number
+}
+
+export interface TopologyColumn { table: string; name: string; dataType: string; nullable: boolean; primaryKey: boolean }
+export interface TopologyTable { name: string; category: string; estimatedRows: number; heapBytes: number; indexBytes: number; toastBytes: number; totalBytes: number }
+export interface TopologyForeignKey { name: string; fromTable: string; toTable: string; definition: string }
+export interface TopologyIndex { name: string; table: string; definition: string; sizeBytes: number }
+export interface TopologyFunction { name: string; arguments: string; result: string }
+export interface TopologyTrigger { name: string; table: string; function: string }
+export interface SandboxTopology {
+  collectedAt: string; sandboxId: string; schemaName: string; tables: TopologyTable[]; columns: TopologyColumn[]
+  foreignKeys: TopologyForeignKey[]; indexes: TopologyIndex[]; functions: TopologyFunction[]; triggers: TopologyTrigger[]
 }
 
 export interface Actor {
@@ -174,6 +185,21 @@ export interface WorkloadSample {
   latency: LatencySummary
   database: Counters
   databaseDelta: Counters
+  attemptedDelta: number
+  succeededDelta: number
+  failedDelta: number
+  retriedDelta: number
+  timedOutDelta: number
+  commitsDelta: number
+  rollbacksDelta: number
+  rowsDelta: number
+  operationDelta: Record<string, number>
+  sqlstateDelta: Record<string, number>
+  workerStates: Record<string, string>
+  latencyHistogram: { upperMs: number; count: number }[]
+  hotKeys: { key: string; count: number }[]
+  poolInUse: number
+  poolWaiting: number
 }
 
 export interface WorkloadRun {
@@ -244,12 +270,13 @@ export interface QueryResult {
 }
 
 export interface TableStat {
-  schema: string; name: string; tableBytes: number; totalBytes: number; estimatedRows: number; liveRows: number; deadRows: number
+  schema: string; name: string; tableBytes: number; indexBytes: number; toastBytes: number; totalBytes: number; estimatedRows: number; liveRows: number; deadRows: number
   sequentialScans: number; indexScans: number; rowsInserted: number; rowsUpdated: number; rowsDeleted: number; hotUpdates: number
   lastVacuum?: string; lastAutovacuum?: string; lastAnalyze?: string; lastAutoanalyze?: string
 }
 export interface IndexStat {
   schema: string; table: string; name: string; definition: string; sizeBytes: number; scans: number; tuplesRead: number; tuplesFetched: number; constraintOwned: boolean
+  unique: boolean; primary: boolean; valid: boolean; predicate?: string; keyColumns: string[]; includedColumns: string[]
 }
 export interface FunctionStat {
   schema: string; name: string; arguments: string; result: string; language: string; volatility: string; parallelSafety: string
@@ -263,6 +290,9 @@ export interface QueryStat {
 
 export interface MonitoringSnapshot {
   collectedAt: string
+  postgresqlVersion: string
+  samplingIntervalMs: number
+  measurementScope: string
   semantics: Record<string, string>
   instance: {
     postgresqlVersion: string; uptimeSeconds: number; databaseSizeBytes: number; activeSessions: number; idleSessions: number
@@ -272,6 +302,8 @@ export interface MonitoringSnapshot {
   counters: Counters
   rates: { windowSeconds: number; commitsPerSecond: number; rollbacksPerSecond: number; rowsPerSecond: number; walBytesPerSecond: number; tempBytesPerSecond: number }
   locks: LockSnapshot
+  sessionStates: { state: string; count: number }[]
+  waitEvents: { type: string; event: string; count: number }[]
   topQueries: QueryStat[]
   tables: TableStat[]
   indexes: IndexStat[]
@@ -301,3 +333,21 @@ export interface CompositionRequest {
 }
 export interface Health { status: string; database?: { ready: boolean }; mutationsEnabled?: boolean }
 export interface LabEvent { id: number; experimentId?: string; sandboxId?: string; type: string; payload: unknown; occurredAt: string }
+
+export interface PhaseRange { id: string; label: string; kind: string; startedAt: string; finishedAt: string }
+export interface TimelineEvent { id: number; type: string; category: string; label: string; occurredAt: string; payload: unknown }
+export interface ExperimentReplay {
+  collectedAt: string
+  postgresqlVersion: string
+  samplingIntervalMs: number
+  scope: { sandboxId: string; experimentId: string; databaseCounters: string; relationStatistics: string; missingValues: string }
+  experiment: Experiment
+  phases: PhaseRange[]
+  events: TimelineEvent[]
+  artifacts: Artifact[]
+  planArtifacts: Artifact[]
+  workload?: WorkloadRun
+  lockSnapshots: LockSnapshot[]
+  live?: MonitoringSnapshot
+  unavailable: string[]
+}

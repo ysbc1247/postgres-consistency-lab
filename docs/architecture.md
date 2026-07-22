@@ -19,7 +19,7 @@ React dashboard ── HTTP REST ┘                │                    ├�
                                               │
                      ┌────────────────────────┼────────────────────────┐
                      │                        │                        │
-            scenario/composer          actor/workload          query/monitoring
+            scenario/composer          actor/workload       query/monitoring/visualization
 ```
 
 Go owns the services and PostgreSQL access. The React/Vite dashboard calls the
@@ -79,7 +79,17 @@ attribution.
 `internal/querylab` executes one bounded statement, captures structured JSON
 plans, and performs typed create/drop index operations. `internal/monitoring`
 labels live gauges, cumulative counters, derived rates, sessions, locks, top
-queries, relations, functions, triggers, and maintenance progress.
+queries, relations, functions, triggers, maintenance progress, state
+distributions, and wait-event distributions. `internal/workload` stores exact
+interval counters, histogram buckets, worker/pool states, and bounded hot
+targets rather than asking the dashboard to infer them from totals.
+
+`internal/visualization` is a read-only evidence composition boundary. It joins
+one experiment with bounded chronological events, artifacts, plans, workload
+samples, phase ranges, composer lock snapshots, and optional live monitoring.
+It marks absent historical sources explicitly as unavailable. Sandbox topology
+inspection separately returns bounded catalog DTOs for tables, columns,
+foreign keys, indexes, functions, and triggers.
 
 ### Aggregate Safety
 
@@ -113,6 +123,7 @@ internal/
 ├── scenario/
 │   ├── execution/            all catalog comparison runners
 │   └── transaction/lostupdate/
+├── visualization/            bounded experiment replay composition
 └── workload/                 bounded concurrent traffic and evidence
 ```
 
@@ -123,11 +134,14 @@ Core services do not import dashboard, HTTP, MCP, or CLI transport types.
 - CLI: `list`; `run <scenario> [--strategy ...] [--format text|json]`.
 - HTTP: discovery/sandboxes, `POST /scenario-runs`, `POST /compositions`,
   experiments/artifacts, actors/operations/locks, workloads, queries/indexes,
-  monitoring, SSE, and emergency stop under `/api/v1`.
+  monitoring, sandbox topology, experiment replay, SSE, and emergency stop
+  under `/api/v1`.
 - MCP: 32 structured tools including `lab_run_scenario` and
   `lab_run_composition`; no shell or CLI-output parsing.
-- Dashboard: ten evidence-backed pages. Scenarios runs all 16 comparisons;
-  Transaction & Lock Lab includes direct actor controls and JSON composition.
+- Dashboard: eleven evidence-backed pages. Scenarios runs all 16 comparisons;
+  Transaction & Lock Lab includes direct actor controls and JSON composition;
+  Experiment Workspace correlates replay, phases, workload metrics, locks,
+  plans, topology, and raw evidence under one shared cursor.
 
 ## Design Constraints
 
@@ -136,5 +150,8 @@ Core services do not import dashboard, HTTP, MCP, or CLI transport types.
 - A broken strategy must violate its invariant in the expected way.
 - A fixed strategy must preserve the invariant and expose its trade-off.
 - Do not infer production capacity from smoke latency or warm-cache plans.
+- Missing historical measurements are unavailable, never numeric zero.
+- Retain and return bounded event, sample, histogram, topology, and browser
+  windows; downsample before increasing a bound.
 - Keep every mutation bounded, audited, cancellable where asynchronous, and
   scoped to registered lab ownership.

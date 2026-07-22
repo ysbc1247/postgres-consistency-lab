@@ -1,6 +1,7 @@
 package workload
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -23,5 +24,24 @@ func TestCustomSandboxQueryValidation(t *testing.T) {
 		if err := validateConfig(config, profile); err == nil {
 			t.Fatalf("custom query %q should be rejected", statement)
 		}
+	}
+}
+
+func TestHistogramUsesStableNonCumulativeBuckets(t *testing.T) {
+	got := histogram([]float64{0.5, 1, 1.1, 5, 50001})
+	want := []int64{2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1}
+	counts := make([]int64, len(got))
+	for index := range got {
+		counts[index] = got[index].Count
+	}
+	if !reflect.DeepEqual(counts, want) {
+		t.Fatalf("histogram counts = %v, want %v", counts, want)
+	}
+}
+
+func TestDeltaMapOmitsUnchangedSeries(t *testing.T) {
+	got := deltaMap(map[string]int64{"read": 2, "write": 1}, map[string]int64{"read": 5, "write": 1})
+	if !reflect.DeepEqual(got, map[string]int64{"read": 3}) {
+		t.Fatalf("delta = %v", got)
 	}
 }

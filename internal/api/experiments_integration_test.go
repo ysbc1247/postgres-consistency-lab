@@ -18,6 +18,7 @@ import (
 	"github.com/ysbc1247/postgres-consistency-lab/internal/database"
 	"github.com/ysbc1247/postgres-consistency-lab/internal/platform"
 	"github.com/ysbc1247/postgres-consistency-lab/internal/sandbox"
+	"github.com/ysbc1247/postgres-consistency-lab/internal/visualization"
 )
 
 func TestAPIStartsScenarioAndCompositionThroughSharedRuntime(t *testing.T) {
@@ -72,6 +73,32 @@ func TestAPIStartsScenarioAndCompositionThroughSharedRuntime(t *testing.T) {
 	}
 	if audits != 2 {
 		t.Fatalf("dashboard experiment audits=%d, want 2", audits)
+	}
+
+	replayResponse, err := http.Get(server.URL + "/api/v1/experiments/" + compositionExperiment.ID + "/replay")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer replayResponse.Body.Close()
+	var replay visualization.Replay
+	if err := json.NewDecoder(replayResponse.Body).Decode(&replay); err != nil {
+		t.Fatal(err)
+	}
+	if replay.Experiment.ID != compositionExperiment.ID || len(replay.Events) == 0 || len(replay.Phases) == 0 || replay.PostgreSQLVersion == "" {
+		t.Fatalf("incomplete visualization replay: %+v", replay)
+	}
+
+	topologyResponse, err := http.Get(server.URL + "/api/v1/sandboxes/" + sbx.ID + "/topology")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer topologyResponse.Body.Close()
+	var topology sandbox.Topology
+	if err := json.NewDecoder(topologyResponse.Body).Decode(&topology); err != nil {
+		t.Fatal(err)
+	}
+	if topology.SandboxID != sbx.ID || topology.Tables == nil || topology.ForeignKeys == nil {
+		t.Fatalf("invalid empty-sandbox topology: %+v", topology)
 	}
 }
 

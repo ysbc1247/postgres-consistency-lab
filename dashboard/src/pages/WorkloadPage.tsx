@@ -1,9 +1,11 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { api } from '../api/client'
 import { Empty, Metric, compact, ms } from '../components/Metric'
-import { Sparkline } from '../components/Sparkline'
 import { useLab } from '../hooks/useLab'
 import type { WorkloadConfig } from '../domain'
+import { TimeSeriesChart } from '../visualization/Primitives'
+import { BudgetBars, HotKeyBars, LatencyHeatmap, WorkerStateMatrix } from '../visualization/EvidenceViews'
+import { palette, phaseBands, workloadSeries } from '../visualization/model'
 
 export function WorkloadPage() {
   const { activeSandboxId, presets, workloads, refreshLive, reportError } = useLab()
@@ -63,9 +65,11 @@ export function WorkloadPage() {
 }
 
 function WorkloadEvidence({ run }: { run: import('../domain').WorkloadRun }) {
+  const series = workloadSeries(run)
   return <>
     <div className="metric-grid four"><Metric label="Throughput window" value={compact.format(run.succeeded)} hint="successful ops" /><Metric label="p50 / p95" value={`${ms(run.latency.p50Ms)} / ${ms(run.latency.p95Ms)}`} /><Metric label="p99 / max" value={`${ms(run.latency.p99Ms)} / ${ms(run.latency.maxMs)}`} /><Metric label="Acquire p95" value={ms(run.connectionAcquireLatency?.p95Ms)} /></div>
-    <Sparkline values={run.samples.map((sample) => sample.latency.p95Ms)} label="p95 latency over workload samples" color="#6ee7a1" />
+    <TimeSeriesChart data={series} phases={phaseBands(run.samples)} height={210} series={[{ key: 'throughput', label: 'Succeeded/s', color: palette.mint, kind: 'area' }, { key: 'errors', label: 'Failed/s', color: palette.red, kind: 'bar' }, { key: 'p95', label: 'p95 ms', color: palette.amber, axis: 'right' }]} />
+    <div className="sub-evidence-grid"><div><p className="kicker">Latency distribution</p><LatencyHeatmap run={run} /></div><div><p className="kicker">Worker states</p><WorkerStateMatrix run={run} /></div><div><p className="kicker">Safety budgets</p><BudgetBars run={run} /></div><div><p className="kicker">Hot targets</p><HotKeyBars run={run} /></div></div>
     <div className="metric-grid four"><Metric label="Retried" value={run.retried} /><Metric label="Timed out" value={run.timedOut} /><Metric label="WAL delta" value={compact.format(run.experimentDelta?.walBytes ?? 0)} /><Metric label="Temp delta" value={compact.format(run.experimentDelta?.tempBytes ?? 0)} /></div>
     {Object.keys(run.sqlstates ?? {}).length > 0 && <div className="notice"><strong>SQLSTATE counts</strong><code>{JSON.stringify(run.sqlstates)}</code></div>}
     {run.cleanupResult && <p className="success-text">{run.cleanupResult}</p>}

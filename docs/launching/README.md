@@ -75,8 +75,8 @@ make api
 ```
 
 Keep this terminal open. The target verifies the bootstrap again, then starts
-the Go API in a disposable container published only on
-`http://127.0.0.1:8080`.
+the Go API as `pg-consistency-api` on the idempotent named Docker network
+`pg-consistency-lab-net`, published only on `http://127.0.0.1:8080`.
 
 Wait for an `API listening` log entry, then verify it from another terminal:
 
@@ -97,13 +97,15 @@ make dashboard
 ```
 
 Keep this terminal open. The target runs `npm ci` and starts Vite in a
-disposable Node container. Open:
+container named `pg-consistency-dashboard` on the same named network. Open:
 
 ```text
 http://127.0.0.1:5173
 ```
 
-The browser calls `/api`; Vite proxies those requests to the API on port 8080.
+The browser calls `/api`; Vite proxies those requests to
+`http://pg-consistency-api:8080` through container DNS. This avoids Docker
+Desktop host-hairpin routing while keeping both host ports loopback-only.
 Verify the complete browser-to-dashboard-to-API path:
 
 ```bash
@@ -187,14 +189,21 @@ Expected state:
 ## Stop Without Deleting Data
 
 Stop the foreground API, dashboard, and MCP processes with `Ctrl-C` in their
-terminals. Their disposable containers use `--rm` and are removed when the
-processes exit.
+terminals. The API and dashboard containers use `--rm` and are removed when
+their processes exit. If a terminal was lost, stop only these exact containers:
+
+```bash
+docker stop pg-consistency-dashboard pg-consistency-api
+```
 
 Then stop PostgreSQL while preserving its named volume:
 
 ```bash
 docker compose stop postgres
 ```
+
+The external `pg-consistency-lab-net` network may remain for the next run and
+contains no database data.
 
 The next `make bootstrap`, `make api`, `make run`, or `make mcp` invocation
 starts PostgreSQL again and preserves existing sandboxes.

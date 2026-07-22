@@ -2,7 +2,8 @@ import { FormEvent, useState } from 'react'
 import { api } from '../api/client'
 import { Empty, ms } from '../components/Metric'
 import { useLab } from '../hooks/useLab'
-import type { Actor, CompositionRequest, WaitEdge } from '../domain'
+import type { Actor, CompositionRequest } from '../domain'
+import { ActorLanes, WaitGraph } from '../visualization/Graphs'
 
 type CompositionTemplate = Omit<CompositionRequest, 'sandboxId'>
 
@@ -173,22 +174,12 @@ export function LockLabPage() {
         })}</div>
       </div>
       <div className="page-stack">
-        <section className="panel compact-panel"><header className="panel-title"><div><p className="kicker">Live wait-for graph</p><h2>Blocker → blocked</h2></div></header><WaitGraph actors={actors} edges={locks?.edges ?? []} /></section>
+        <section className="panel compact-panel"><header className="panel-title"><div><p className="kicker">Live wait-for graph</p><h2>Blocked → blocker</h2></div></header><WaitGraph snapshot={locks} /></section>
+        <section className="panel compact-panel"><header className="panel-title"><div><p className="kicker">Transaction lanes</p><h2>Actor state and current wait</h2></div></header><ActorLanes actors={actors} snapshot={locks} /></section>
         <section className="panel compact-panel"><header className="panel-title"><div><p className="kicker">Target row</p><h2>Inventory coordinates</h2></div></header><div className="form-row three"><label>Tenant<input type="number" min="1" value={tenantId} onChange={(event) => setTenantId(Number(event.target.value))} /></label><label>Product<input type="number" min="1" value={productId} onChange={(event) => setProductId(Number(event.target.value))} /></label><label>Warehouse<input type="number" min="1" value={warehouseId} onChange={(event) => setWarehouseId(Number(event.target.value))} /></label></div><p className="muted">The smoke seed maps product 1 to tenant 1 and warehouse 2. Give both actors the same coordinates to demonstrate row blocking.</p></section>
         <section className="panel table-panel"><header className="panel-title"><div><p className="kicker">Lock evidence</p><h2>Granted and waiting locks</h2></div></header><div className="table-scroll"><table><thead><tr><th>PID</th><th>Type</th><th>Mode</th><th>Relation</th><th>Granted</th></tr></thead><tbody>{(locks?.locks ?? []).slice(0, 80).map((lock, index) => <tr key={`${lock.pid}-${lock.lockType}-${lock.mode}-${index}`}><td>{lock.pid}</td><td>{lock.lockType}</td><td>{lock.mode}</td><td>{lock.relation ?? '—'}</td><td><span className={`pill ${lock.granted ? 'ready' : 'waiting'}`}>{String(lock.granted)}</span></td></tr>)}</tbody></table></div></section>
       </div>
     </section>
     <form className="panel form-panel" onSubmit={runComposition}><header className="panel-title"><div><p className="kicker">Barrier scheduler</p><h2>Transaction composer</h2><p>Build up to eight actors and 64 bounded begin, operation, barrier, release, commit, rollback, SQLSTATE, or invariant steps. Barrier evidence is captured before release.</p></div></header><div className="form-row two"><label>Deterministic template<select value={template} onChange={(event) => { setTemplate(event.target.value); setComposition(serializeTemplate(event.target.value)) }}>{Object.entries(templateLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label></div><label>Composition JSON<textarea className="code-input" rows={18} value={composition} onChange={(event) => setComposition(event.target.value)} spellCheck={false} /></label><div className="actions"><button className="primary" disabled={busy !== ''}>{busy === 'composition' ? 'Starting…' : 'Run composition'}</button><button type="button" className="secondary" onClick={() => setComposition(serializeTemplate(template))}>Reset template</button></div></form>
   </div>
-}
-
-function WaitGraph({ actors, edges }: { actors: Actor[]; edges: WaitEdge[] }) {
-  if (!actors.length) return <Empty>No managed actor PIDs.</Empty>
-  const positions = actors.map((item, index) => ({ item, x: 80 + (index % 2) * 220, y: 55 + Math.floor(index / 2) * 105 }))
-  const position = (id?: string, pid?: number) => positions.find((entry) => entry.item.id === id || entry.item.backendPid === pid)
-  return <svg className="wait-graph" viewBox="0 0 380 270" role="img" aria-label="Live PostgreSQL blocker graph">
-    <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#ffb454" /></marker></defs>
-    {edges.map((edge, index) => { const from = position(edge.blockerActorId, edge.blockerPid); const to = position(edge.blockedActorId, edge.blockedPid); if (!from || !to) return null; return <line key={index} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke="#ffb454" strokeWidth="2" markerEnd="url(#arrow)" /> })}
-    {positions.map(({ item, x, y }) => <g key={item.id} transform={`translate(${x},${y})`}><circle r="34" fill="#121a16" stroke={edges.some((edge) => edge.blockedActorId === item.id) ? '#ff7b72' : '#54d98c'} strokeWidth="2" /><text textAnchor="middle" y="-2" fill="#eef5f0" fontSize="11">{item.displayName}</text><text textAnchor="middle" y="14" fill="#7f9186" fontSize="9">PID {item.backendPid}</text></g>)}
-  </svg>
 }
