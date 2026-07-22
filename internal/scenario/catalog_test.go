@@ -35,16 +35,15 @@ func TestFirstMilestoneCoversCoreFamilies(t *testing.T) {
 	}
 }
 
-func TestOnlyLostUpdateIsInitiallyImplemented(t *testing.T) {
+func TestEveryCatalogEntryHasExecutableDefinitionMetadata(t *testing.T) {
 	t.Parallel()
 
-	var implemented []string
 	for _, metadata := range scenario.List() {
-		if metadata.Status == scenario.StatusImplemented {
-			implemented = append(implemented, metadata.ID)
+		if metadata.Status != scenario.StatusImplemented {
+			t.Fatalf("scenario %s status=%s, want implemented", metadata.ID, metadata.Status)
 		}
-	}
-	if len(implemented) != 1 || implemented[0] != "tx-lost-update" {
-		t.Fatalf("implemented scenarios = %v, want [tx-lost-update]", implemented)
+		if metadata.Story == "" || metadata.Invariant == "" || len(metadata.Strategies) < 2 || len(metadata.Evidence) == 0 {
+			t.Fatalf("scenario %s lacks complete definition metadata: %+v", metadata.ID, metadata)
+		}
 	}
 }

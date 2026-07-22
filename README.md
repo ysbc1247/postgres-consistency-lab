@@ -29,29 +29,41 @@ This lab is a reproducible playground for those failures. Each scenario should m
 
 ## Quick Start
 
-Run the first implemented scenario. Docker is the only required host dependency:
+Run any catalog scenario. Docker is the only required host dependency:
 
 ```bash
 make run ARGS="run tx-lost-update"
+make run ARGS="run tx-write-skew --format json"
 ```
 
-Expected result:
+Expected result includes one intentional failure and four fixes:
 
 ```text
 STRATEGY       FINAL  EXPECTED  COMMITS  INVARIANT   EXPECTATION
-broken         110    120       2        violated    met
-atomic         120    120       2        preserved   met
+broken               110    120       2        violated    met
+atomic               120    120       2        preserved   met
+optimistic_version   120    120       2        preserved   met
+select_for_update    120    120       2        preserved   met
+serializable_retry   120    120       2        preserved   met
 ```
 
-The broken strategy is a successful reproduction: both transactions commit, but one increment is lost. The atomic strategy preserves the invariant.
+The broken strategy is a successful reproduction: both transactions commit,
+but one increment is lost. The atomic strategy preserves the invariant. All 16
+catalog entries run the same broken-versus-fixed comparison contract; the CLI
+creates and removes an exact disposable smoke sandbox for every non-legacy
+scenario.
 
 Other useful commands:
 
 ```bash
 make run ARGS="list"
 make run ARGS="run tx-lost-update --strategy atomic --format json"
+make run ARGS="run queue-skip-locked --format json"
 make test
 make test-integration
+make dashboard-typecheck
+make dashboard-test
+make dashboard-build
 ```
 
 Start the local sandbox platform in two terminals:
@@ -61,7 +73,12 @@ rtk make api
 rtk make dashboard
 ```
 
-Open `http://127.0.0.1:5173` to create either the built-in complex commerce schema or an empty coexisting custom schema. The API remains loopback-only at `http://127.0.0.1:8080`. Start the same sandbox service as an MCP stdio server with `rtk make mcp`.
+Open `http://127.0.0.1:5173` to create a sandbox, hold real transactions and
+  locks, compose deterministic multi-actor schedules, run every scenario,
+  generate bounded traffic, capture query plans, compare indexes, inspect
+PostgreSQL statistics, and preserve experiment evidence. The API remains
+loopback-only at `http://127.0.0.1:8080`. Start the same platform services as an
+MCP stdio server with `rtk make mcp`.
 
 See the [complete local launch runbook](docs/launching/README.md) for startup,
 verification, shutdown, reset, and troubleshooting steps. See
@@ -83,12 +100,20 @@ verification, shutdown, reset, and troubleshooting steps. See
 ├── db/bootstrap/
 ├── internal/
 │   ├── api/
+│   ├── actor/
 │   ├── cli/
+│   ├── composer/
+│   ├── control/
 │   ├── database/
 │   ├── lab/
 │   ├── mcpserver/
+│   ├── monitoring/
+│   ├── platform/
+│   ├── querylab/
 │   ├── sandbox/
-│   └── scenario/
+│   ├── scenario/
+│   │   └── execution/
+│   └── workload/
 ├── docs/
 │   ├── README.md
 │   ├── architecture.md
@@ -109,20 +134,44 @@ verification, shutdown, reset, and troubleshooting steps. See
 
 ## Why Go
 
-Go keeps concurrency orchestration small and visible, `pgx` exposes PostgreSQL-specific behavior, and the program builds as a single binary. It also has an official MCP SDK for the planned server adapter. Rust remains a reasonable future choice for a separate low-level component, but using both languages in the initial harness would dilute the database-correctness focus.
+Go keeps concurrency orchestration small and visible, `pgx` exposes
+PostgreSQL-specific behavior, and the program builds as a single binary. The
+official MCP SDK powers the current structured stdio adapter. Rust remains a
+reasonable future choice for a separate low-level component, but using both
+languages here would dilute the database-correctness focus.
 
 ## Local Experiment Platform
 
-The first platform slice is implemented: a custom operational dashboard and custom MCP server share the same Go sandbox service.
+The interactive platform is implemented as one shared Go runtime:
 
-- The loopback Go API creates, lists, inspects, and deletes marked sandbox schemas.
-- The React/TypeScript dashboard selects built-in or custom schemas and bounded scale profiles.
-- The Go MCP stdio server exposes the same lifecycle through five structured tools.
-- The built-in smoke profile provides 11 related tables, index-heavy access paths, three functions, queues, outbox events, and API request history.
-- The larger local profile requires explicit confirmation; it has not yet been seeded as part of routine validation.
-- Managed transaction actors, intentional locks, workload pressure, custom DDL, audit writes, and SSE are the next vertical slices.
+- managed actors own one PostgreSQL connection, expose real backend PIDs, run
+  blocking operations asynchronously, and expire through a TTL reaper;
+- the Transaction & Lock Lab renders `pg_stat_activity`, `pg_locks`, and
+  `pg_blocking_pids` evidence, lets users release blockers safely, and runs a
+  bounded transaction composer with up to eight actors, 64 explicit steps, and
+  templates for row/timeout/long/idle/deadlock/order/advisory/DDL/hot-row cases;
+- all 16 catalog scenarios execute deterministic broken and fixed strategies
+  against real PostgreSQL and store bounded comparison artifacts;
+- 12 workload presets and a custom 14-operation mix generate bounded real traffic
+  with latency, SQLSTATE, WAL, row, baseline, active-window, and recovery
+  evidence;
+- Query Lab uses one extended-protocol statement under a sandbox non-login role
+  with time, row, and byte bounds and preserves structured JSON plans;
+- Index Studio performs typed sandbox-only index changes and protects
+  constraint-owned indexes;
+- Database Monitoring exposes labeled gauges, cumulative counters, rates,
+  sessions, locks, top queries, relations, functions, triggers, and progress;
+- ordered SSE replay, durable history/artifacts, mutation audit, experiment
+  cancellation, and global emergency stop are shared by HTTP and 32 MCP tools;
+- the dashboard contains ten dense operational pages and uses no fake data.
 
-The dashboard and MCP server will never connect around the service boundary or parse CLI text. See the [experiment platform design](docs/design/experiment-platform.md) and [production workload model](docs/design/production-workload-model.md).
+The built-in smoke profile provides 11 related tables, index-rich access paths,
+three functions, two triggers, queues, outbox events, and request history. The
+larger local profile requires explicit confirmation.
+
+The complete implementation, measured demonstrations, safety limits, and
+honest limitations are recorded in
+[implementation 0004](docs/implementations/0004-interactive-experiment-observability-platform/README.md).
 
 ## Definition Of Done For A Scenario
 

@@ -10,7 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/ysbc1247/postgres-consistency-lab/internal/database"
 	"github.com/ysbc1247/postgres-consistency-lab/internal/mcpserver"
-	"github.com/ysbc1247/postgres-consistency-lab/internal/sandbox"
+	"github.com/ysbc1247/postgres-consistency-lab/internal/platform"
 )
 
 func main() {
@@ -25,13 +25,18 @@ func main() {
 	}
 	defer pool.Close()
 
-	manager := sandbox.NewManager(pool)
-	if err := manager.VerifyLab(ctx); err != nil {
+	runtime := platform.New(pool)
+	if err := runtime.Sandboxes.VerifyLab(ctx); err != nil {
 		logger.Error("verify lab marker", "error", err, "hint", "run make bootstrap")
 		os.Exit(1)
 	}
+	defer func() {
+		if err := runtime.Close(context.Background()); err != nil {
+			logger.Error("clean up managed runtime", "error", err)
+		}
+	}()
 
-	if err := mcpserver.New(manager).Run(ctx, &mcp.StdioTransport{}); err != nil {
+	if err := mcpserver.NewPlatform(runtime).Run(ctx, &mcp.StdioTransport{}); err != nil {
 		logger.Error("run MCP server", "error", err)
 		os.Exit(1)
 	}

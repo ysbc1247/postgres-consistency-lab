@@ -1,5 +1,9 @@
 # Implementation 0001: Go Core And Deterministic Lost Update
 
+> Historical slice: this record describes the original two-strategy milestone.
+> The current five lost-update strategies and the complete 16-scenario runner
+> are documented in implementation 0004 and `docs/scenarios.md`.
+
 ## Summary
 
 This implementation replaces the original minimal Kotlin/Gradle anchor with a Go 1.25 application and delivers the first real PostgreSQL consistency experiment. It provides a reusable domain service, a CLI adapter, structured results, database-free unit tests, and a real PostgreSQL integration test.

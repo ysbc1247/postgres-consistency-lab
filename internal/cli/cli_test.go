@@ -44,7 +44,7 @@ func TestUnknownCommandReturnsUsageError(t *testing.T) {
 	}
 }
 
-func TestPlannedScenarioFailsBeforeDatabaseConnection(t *testing.T) {
+func TestUnknownScenarioFailsBeforeDatabaseConnection(t *testing.T) {
 	t.Parallel()
 
 	var stdout bytes.Buffer
@@ -52,7 +52,7 @@ func TestPlannedScenarioFailsBeforeDatabaseConnection(t *testing.T) {
 
 	exitCode := cli.Run(
 		context.Background(),
-		[]string{"run", "tx-idempotency-race"},
+		[]string{"run", "does-not-exist"},
 		&stdout,
 		&stderr,
 	)
@@ -60,7 +60,7 @@ func TestPlannedScenarioFailsBeforeDatabaseConnection(t *testing.T) {
 	if exitCode != 2 {
 		t.Fatalf("exit code = %d, want 2; stderr = %q", exitCode, stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "not implemented") {
-		t.Fatalf("stderr does not explain planned status: %q", stderr.String())
+	if !strings.Contains(stderr.String(), "unknown scenario") {
+		t.Fatalf("stderr does not explain unknown scenario: %q", stderr.String())
 	}
 }
