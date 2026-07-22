@@ -2,60 +2,72 @@
 
 ## Snapshot
 
-- Recorded: 2026-07-22 10:10 KST (`Asia/Seoul`, UTC+09:00).
-- Branch: `feat/interactive-experiment-platform`.
-- Base and pre-delivery HEAD: `02ac2216604bcbd21b0f096427318a0013c49b51`.
-- Delivery: this branch is committed, pushed to `origin`, and submitted as a
-  ready pull request against `main` by the task delivery workflow. Use
-  `git rev-parse HEAD`, `git status --short`, and `gh pr view` for the exact
-  post-delivery commit and PR URL; embedding the commit containing this file
-  would be self-referential.
-- State: the requested production-shaped local PostgreSQL experiment platform,
-  complete 16-scenario runner, transaction composer, adapters, dashboard,
-  tests, and documentation are implemented and locally validated.
+- Recorded: 2026-07-22 10:45 KST (`Asia/Seoul`, UTC+09:00).
+- Branch: `main`.
+- HEAD and `origin/main`: `5354ea71eb7b71f9cc837527c76de2df260c09a4`.
+- Delivery: PR #6, `Build interactive PostgreSQL experiment platform`, was
+  squash-merged into `main` at 2026-07-22 10:18 KST. The delivered source
+  commit was `757985d5a4bdf891e06adbb939e888f598db22fe`.
+- State: the production-shaped local PostgreSQL experiment platform, all 16
+  scenario runners, transaction composer, adapters, dashboard, tests, and
+  durable documentation are implemented and merged.
+- This `save` changed documentation only. It did not commit, push, merge,
+  deploy, stop services, delete data, or change runtime behavior.
 
 ## Concise Project State
 
-One `internal/platform.Runtime` now backs the API/SSE server, 32-tool MCP stdio
-adapter, and CLI scenario execution. The platform owns isolated sandbox roles,
-real PostgreSQL actors and locks, a bounded transaction composer, all 16
-broken-versus-fixed catalog comparisons, 12 workload presets/14 operations,
-bounded SQL/JSON plans, typed indexes, DB monitoring, ordered event replay,
-audit, history/artifacts, cancellation, and aggregate emergency stop.
+One `internal/platform.Runtime` backs the loopback HTTP/SSE API, 32-tool MCP
+stdio adapter, CLI scenario execution, and ten-page React dashboard. The
+runtime owns marked sandboxes, generated non-login roles, durable control
+metadata, real connection-bound PostgreSQL actors, lock evidence, a bounded
+transaction composer, all 16 broken-versus-fixed scenarios, bounded workloads,
+Query Lab, typed indexes, monitoring, ordered event replay, artifacts, audit,
+cancellation, and aggregate emergency stop.
 
-The React/Vite dashboard has ten evidence-backed pages. Scenarios can run and
-inspect every catalog report. Transaction & Lock Lab supports direct actors and
-a JSON schedule with one to eight actors and up to 64 steps. No frontend value
-is simulated.
+The complete implementation is on `main`. The next implementation slice is
+asynchronous cancellable index work plus structured plan comparison. Current
+save documentation remains deliberately uncommitted under the repository save
+contract.
 
 ## Completed Work And Exact Paths
 
-- Shared composition/safety: `internal/platform/runtime.go`,
-  `internal/database/postgres.go`, `AGENTS.md`.
-- Durable control plane: `db/bootstrap/001_lab_control.sql`,
-  `internal/control/store.go`.
-- Sandbox roles, seed schema, profiles: `internal/sandbox/`.
-- Actors and PostgreSQL wait graph: `internal/actor/`.
-- Composer and actor-scoped evidence: `internal/composer/manager.go` plus its
-  integration test.
-- Catalog and all runners: `internal/scenario/catalog.go` and
-  `internal/scenario/execution/`.
-- Workload/monitoring/query/index: `internal/workload/`,
-  `internal/monitoring/`, `internal/querylab/`.
-- HTTP/SSE, MCP, CLI: `internal/api/server.go`,
-  `internal/mcpserver/server.go`, `internal/cli/cli.go`, and `cmd/` roots.
-- Dashboard: `dashboard/src/App.tsx`, `domain.ts`, `styles.css`, `api/`,
-  `hooks/`, `components/`, and `pages/`; package and lock files.
-- PostgreSQL evidence configuration: `docker-compose.yml` and `Makefile`.
-- Tests: new/updated Go unit and real-PostgreSQL integration tests across all
-  service/adapters plus dashboard API/component Vitest tests.
-- Durable documentation: root README, `docs/architecture.md`,
-  `docs/scenarios.md`, `docs/benchmarking.md`, platform/workload design,
-  development/launching, this handoff, and implementation 0004.
+- Composition and safety boundary:
+  `internal/platform/runtime.go`, `internal/database/postgres.go`, and
+  `AGENTS.md`.
+- Durable PostgreSQL control plane:
+  `db/bootstrap/001_lab_control.sql` and `internal/control/store.go`.
+- Sandbox roles, profiles, and production-shaped seed:
+  `internal/sandbox/manager.go`, `internal/sandbox/profile.go`, and
+  `internal/sandbox/basic_template.go`.
+- Managed actors and PostgreSQL wait graph: `internal/actor/`.
+- Bounded multi-actor composer: `internal/composer/manager.go`.
+- Catalog plus all 16 real scenario runners:
+  `internal/scenario/catalog.go` and `internal/scenario/execution/`.
+- Workloads, monitoring, query plans, and typed indexes:
+  `internal/workload/`, `internal/monitoring/`, and
+  `internal/querylab/`.
+- HTTP/SSE, MCP, and CLI adapters: `internal/api/server.go`,
+  `internal/mcpserver/server.go`, `internal/cli/cli.go`, and `cmd/`.
+- React dashboard: `dashboard/src/App.tsx`, `dashboard/src/domain.ts`,
+  `dashboard/src/styles.css`, `dashboard/src/api/`,
+  `dashboard/src/hooks/`, `dashboard/src/components/`, and
+  `dashboard/src/pages/`.
+- PostgreSQL evidence/runtime configuration: `docker-compose.yml` and
+  `Makefile`.
+- Durable design and operating documentation: `README.md`,
+  `docs/architecture.md`, `docs/scenarios.md`,
+  `docs/benchmarking.md`, `docs/design/experiment-platform.md`,
+  `docs/design/production-workload-model.md`,
+  `docs/launching/README.md`, and
+  `docs/implementations/0004-interactive-experiment-observability-platform/README.md`.
+- This save updated implementation 0004, this canonical handoff,
+  `docs/README.md`, and the identical timestamped history file
+  `docs/next-steps/history/2026-07-22-1045-interactive-platform-merged.md`.
 
 ## Executable Scenario Contract
 
-All are status `implemented` and produce a `scenario_report`:
+Every catalog entry is `implemented` and produces a persisted
+`scenario_report`:
 
 ```text
 tx-lost-update              tx-write-skew
@@ -68,158 +80,196 @@ idx-write-amplification     event-missing-after-commit
 event-transactional-outbox event-idempotent-consumer
 ```
 
-The suite intentionally requires expected invariant failure in the broken
-strategy and preservation in the fixed strategy. It cleans only exact tracked
+Broken strategies must reproduce their declared invariant failure. Fixed
+strategies must preserve it. Scenario cleanup owns only exact tracked
 `scenario_*` fixtures and experiment-named sessions.
 
-## Observed Validation And Runtime Results
+## Fresh Validation On Merged Main
 
-Final clean validation on 2026-07-22:
+The save reran these checks against exact merged commit
+`5354ea71eb7b71f9cc837527c76de2df260c09a4` before editing documentation:
 
 ```text
-make fmt                                           passed
-make test                                          passed
-go test -count=1 -tags=integration ./...           passed, uncached/concurrent
-selected go test -race -count=1 -tags=integration passed
-make dashboard-typecheck                           passed
-make dashboard-test                                2 files / 4 tests passed
-make dashboard-build                               30 modules
-go vet ./...                                       passed
-go mod tidy                                        no module diff
-go mod verify                                      all modules verified
-git diff --check                                   passed
+rtk make test                                      passed
+uncached integration go test ./...                 passed
+rtk make dashboard-typecheck                       passed
+rtk make dashboard-test                            2 files / 4 tests passed
+rtk make dashboard-build                           30 modules passed
+containerized go vet ./...                         passed
+containerized go mod verify                        all modules verified
+API health                                         ready, mutations enabled
+dashboard proxy profiles                           passed on final check
 ```
 
-Uncached package observations: actor 6.537 s, API 0.324 s, CLI 0.218 s,
-composer 4.849 s, MCP 5.290 s, platform 5.036 s, scenario execution 3.231 s,
-and workload 10.155 s. Race observations: actor 7.604 s, API 1.466 s, composer
-5.597 s, control 1.193 s, MCP 6.431 s, platform 5.837 s, scenario execution
-4.150 s; the final custom-query/batch workload race rerun passed in 9.115 s.
-Dashboard output was 13.79 kB CSS (4.01 kB gzip)
-and 261.44 kB JS (75.38 kB gzip).
+The exact uncached integration command was
+`go test -count=1 -tags=integration ./...` in `golang:1.25-alpine`.
+Observed package times were actor 7.806 s, API 0.357 s, CLI 0.245 s, composer
+5.683 s, control 0.073 s, lab 0.402 s, MCP 7.568 s, platform 6.157 s, Query
+Lab 0.491 s, sandbox 5.907 s, scenario execution 3.188 s, and workload
+11.860 s.
 
-Real acceptance evidence:
+The dashboard build produced 13.79 kB CSS (4.01 kB gzip) and 261.44 kB
+JavaScript (75.38 kB gzip). `npm ci` reported zero vulnerabilities.
 
-- All 16 scenarios completed with matching strategy counts and expectations;
-  no tracked tables or scenario sessions remained.
-- Lost update was 110/120 broken and 120/120 for four fixes; serializable retry
-  recorded one `40001`. Deadlock recorded `40P01`; queue blocking recorded
-  `55P03`.
-- Browser `event-idempotent-consumer` showed two broken side effects versus one
-  fixed side effect and one ledger row, then opened the persisted artifact.
-- Composer integration captured the real blocker edge, committed both actors,
-  asserted version `2`, and left zero actors. Browser composition completed in
-  about 96 ms in exact temporary sandbox `sbx_b0a9ffc6c315e51d`, which was
-  deleted after returning to zero actors.
-- Browser DDL composition held `AccessExclusiveLock` on `products`, showed the
-  query's ungranted `AccessShareLock`, `wait_event=relation`, one scoped edge,
-  released by rollback, completed in about 156 ms, and deleted exact temporary
-  sandbox `sbx_031a14350dbd250c` after zero-actor cleanup.
-- Browser lock flow observed PIDs 4114/4161, a `transactionid` wait, ungranted
-  `ShareLock`, blocker edge, and TTL cleanup.
-- Flash sale: 2,390 attempts, 2,388 successes, two `57014`, one retry, p50
-  6.371 ms, p95 9.153 ms, p99 12.087 ms, max 22.182 ms, 805,310 bytes of
-  database-wide WAL movement.
-- Query/index: sequential scan plus sort at 1.461 ms/144 hits changed to index
-  scan at 0.155 ms/8 hits/2 reads, with both JSON plans stored.
-- Emergency stop completed in about 517 ms and left zero `pcl/%` backends.
-- MCP exercised a real workload, emergency cleanup, scenario, structured
-  artifact output, and MCP-source audit.
+The save did not rerun the race detector. The earlier selected race suites
+passed on the delivered feature source tree; squash merge changed commit
+metadata, not the source tree. See implementation 0004 for exact historical
+race and browser acceptance results.
 
-These are local Docker correctness/smoke observations, not production capacity
-claims. WAL/temp/database counters are cluster-wide and conservative.
+Post-validation database inspection found:
 
-## Services, URLs, Ports, Databases, And Credentials
+- marker `local-docker-postgres-16` with environment `lab`;
+- preserved ready sandboxes `sbx_1003a7ccbd43d1f4`
+  (`basic`/`smoke`) and `sbx_9bd76acc7fae22c7`
+  (`custom`/`local`);
+- zero active experiments;
+- zero active actors;
+- zero active workloads;
+- zero remaining `scenario_*` fixture tables;
+- zero PostgreSQL backends with `application_name like 'pcl/%'`.
 
-- PostgreSQL 16.14: healthy `pg-consistency-lab`, loopback
+These local Docker results demonstrate repeatable behavior and cleanup, not
+production capacity. WAL, temp, and database counters remain cluster-wide and
+conservative.
+
+## Current Services, URLs, Ports, Database, And Credentials
+
+- PostgreSQL 16.14: healthy container `pg-consistency-lab`, loopback
   `127.0.0.1:54329`, database `consistency_lab`.
-- API: running disposable container `tender_shannon`,
-  `http://127.0.0.1:8080`; health is `ok`, database ready, mutations enabled.
-- Dashboard: running disposable container `fervent_darwin`,
-  `http://127.0.0.1:5173`, proxying `/api` to the API.
-- MCP: no persistent port/service; `rtk make mcp` creates one stdio process per
-  client.
+- PostgreSQL data: named volume
+  `postgres-consistency-lab_pg-consistency-data`; it remains intact.
+- API: running disposable container `tender_shannon` from
+  `go run ./cmd/pg-consistency-api`, loopback
+  `http://127.0.0.1:8080`. Final health was
+  `status=ok`, database ready, mutations enabled.
+- Dashboard: running disposable container `fervent_darwin` from
+  `npm run dev -- --host 0.0.0.0`, loopback
+  `http://127.0.0.1:5173`. Its final `/api/v1/profiles` proxy check passed.
+- MCP: no persistent process or port was observed. `rtk make mcp` creates one
+  stdio process per client.
 - Credentials source: local defaults in `docker-compose.yml` and Makefile
-  `DATABASE_URL` (`lab`/`lab`). The dashboard never receives them.
-- PostgreSQL named volume remains intact.
-- Preserved user sandboxes:
-  `sbx_1003a7ccbd43d1f4` (`basic`/`smoke`) and
-  `sbx_9bd76acc7fae22c7` (`custom`/`local`).
-- Final runtime inspection must show no active workload/experiment/actor or
-  `pcl/%` backend. Exact test/browser sandboxes were removed.
+  `DATABASE_URL`: user `lab`, password `lab`. The dashboard never
+  receives database credentials.
 
-## Working Tree And Delivery Scope
+One dashboard proxy request initially returned HTTP 502 while Vite logged a
+Docker host-route `ETIMEDOUT`. The API remained healthy, a direct request from
+the dashboard container succeeded, and the immediate proxy retry and final
+check passed. Treat recurrence as a local Docker host-routing issue to inspect,
+not as a confirmed application regression.
 
-All task files are staged/committed by the delivery workflow. The unrelated
-untracked root file `default.profraw` predates this task and remains excluded.
-Use `git status --short`, `git diff --cached --stat`, and `git show --stat HEAD`
-as the exact post-delivery source of truth. No user sandbox, named volume,
-production/CI state, or unrelated repository was deleted or reset.
+Unrelated running `pharmacy-local-*` containers were observed and were not
+inspected, changed, or stopped.
+
+## Git And Working Tree State
+
+Before the save:
+
+- `main` and `origin/main` both pointed to
+  `5354ea71eb7b71f9cc837527c76de2df260c09a4`;
+- there were no staged changes;
+- there were no tracked unstaged changes;
+- unrelated `default.profraw` was the only untracked file.
+
+The save intentionally leaves these unstaged documentation changes:
+
+- modified
+  `docs/implementations/0004-interactive-experiment-observability-platform/README.md`;
+- modified `docs/next-steps/README.md`;
+- modified `docs/README.md`;
+- untracked
+  `docs/next-steps/history/2026-07-22-1045-interactive-platform-merged.md`;
+- unrelated untracked `default.profraw`, preserved and excluded.
+
+No files are staged. No save-created commit or push exists. Do not discard or
+silently include `default.profraw` in a future commit.
 
 ## Decisions And Reasoning
 
-1. One shared runtime prevents transport-specific safety and semantics drift.
-2. One connection per actor preserves transaction/PID/lock identity.
-3. Explicit barriers and catalog observation replace scheduler sleeps.
-4. Scenario fixtures are exact disposable sandbox objects, so comparisons do
-   not mutate seeded/user tables and cleanup is narrow.
-5. Composer remains a small bounded step machine over typed actor operations,
-   not a general unrestricted workflow/SQL engine.
-6. Expected-blocked evidence is filtered to exact composition actor IDs; the
-   concurrent integration suite found and verified this boundary.
-7. Sandbox roles, privileges, extended protocol, transaction mode, and bounds
-   are the SQL safety boundary; lexical inspection is defense in depth.
-8. Worker count and connection count are separate to expose acquisition
+1. One shared runtime prevents HTTP, MCP, CLI, and dashboard semantics or safety
+   from drifting.
+2. One PostgreSQL connection per actor preserves real transaction, backend PID,
+   and lock identity.
+3. Deterministic barriers and catalog polling are the concurrency evidence
+   boundary; scheduler sleeps are not.
+4. Scenario fixtures are exact disposable sandbox objects so acceptance runs do
+   not mutate seed or user data.
+5. The composer remains a bounded reviewed state machine, not a general SQL
+   workflow engine.
+6. Composer lock evidence is filtered to its exact actor IDs so concurrent lab
+   work cannot leak into an artifact.
+7. Generated roles, PostgreSQL privileges, transaction mode, extended protocol,
+   and explicit bounds are the SQL safety boundary; lexical inspection is only
+   defense in depth.
+8. Worker count and connection-pool size remain separate to expose acquisition
    pressure.
-9. PostgreSQL WAL/temp counters are shared conservative guards. Lifecycle tests
-   use a high ceiling and a separate 1-byte WAL-stop test so unrelated index
-   work cannot falsify the lifecycle result.
-10. Typed index operations protect constraints and identifiers at the cost of
-    general DDL flexibility.
-11. Events are persisted before SSE fan-out for ordered reconnect replay.
-12. Emergency stop serializes mutations and operates only on registered owners.
+9. WAL and temp counters are conservatively database-wide; tests avoid claiming
+   exact workload attribution.
+10. Typed index operations trade unrestricted DDL flexibility for identifier,
+    predicate, and constraint safety.
+11. Events are persisted before SSE fan-out so reconnect replay is ordered.
+12. Emergency stop serializes mutations and touches only registered lab owners.
+13. The save records merged state without committing because the repository save
+    contract explicitly forbids commit, push, merge, deployment, or deletion as
+    an implicit side effect.
 
 ## Known Bugs, Risks, And Incomplete Areas
 
-- Index create/drop is synchronous; progress is visible but no cancellable
-  index-operation handle exists.
-- Plans are structured JSON without a node-diff UI or per-digest experiment
-  window from `pg_stat_statements`.
-- Function execution reuses Query Lab; reviewed function creation, isolated
-  trigger comparison, and durable recent-function-error history are missing.
-- DBM lacks the full `pg_stat_io` breakdown, COPY progress, time ranges,
-  pause/resume, and chart tooltips.
-- A process crash can leave durable active records requiring startup
-  reconciliation even though PostgreSQL disconnects/rolls back sessions.
-- Event retention pruning is approximate and runs every 100 publishes.
-- The guarded local profile was preserved, not reseeded or performance-tested;
-  no separately confirmed heavy profile exists.
-- Reports are bounded JSON artifacts; markdown export is pending.
-- API/MCP are local-only with no remote auth or cross-process emergency-stop
-  coordination.
+- Index create/drop remains synchronous; there is no cancellable index-operation
+  handle.
+- JSON plans lack a visual node-diff tree and per-digest experiment-window
+  `pg_stat_statements` delta.
+- Function Lab lacks reviewed creation, trigger-free clone comparison, and
+  durable recent error history.
+- Monitoring lacks the full `pg_stat_io` breakdown, COPY progress, time
+  windows, pause/resume, and chart tooltips.
+- Startup reconciliation for durable active records left by a process crash is
+  pending.
+- Event-retention pruning is approximate and runs every 100 publishes.
+- The guarded local profile has not been separately reseeded and
+  performance-characterized; no confirmed heavy profile exists.
+- Artifacts are bounded JSON; Markdown export is pending.
+- API/MCP remain local-only without remote authentication or cross-process
+  emergency-stop coordination.
+- The one transient Vite proxy timeout should be watched if Docker
+  `host.docker.internal` routing becomes unstable.
 
-## Next Tasks In Priority Order
+## Exact Next Tasks In Priority Order
 
-1. Make index builds asynchronous/cancellable and add plan-node before/after
-   diff plus per-digest metric windows.
-2. Add startup reconciliation for durable active records without registered
-   live owners.
-3. Add a visual composition timeline and versioned user-saved templates over
-   the existing reviewed built-in schedules.
-4. Expand DBM with `pg_stat_io`, COPY progress, time windows, pause/resume, and
-   interactive real-sample charts.
-5. Generate markdown reports from bounded artifacts.
-6. Measure/document the guarded local profile before any opt-in heavy profile.
+1. Decide how to deliver the uncommitted save documentation; preserve
+   `default.profraw` and do not mix it into that commit.
+2. Start the next implementation from updated `main` on a fresh gitflow branch.
+3. Make typed index builds asynchronous and cancellable.
+4. Add structured before/after plan-node diffing and per-digest metric windows.
+5. Add startup reconciliation for durable active records without live
+   registered owners.
+6. Add a visual composition timeline and versioned user-saved templates.
+7. Expand monitoring with `pg_stat_io`, COPY progress, time windows,
+   pause/resume, and interactive sample charts.
+8. Add Markdown export from existing bounded artifacts.
+9. Measure and document the guarded local profile before considering an
+   explicitly confirmed heavy profile.
 
-## Exact Resume, Validate, And Stop Commands
+## Exact Resume Commands
 
-Run from `/Users/theokim/Documents/github/postgres-consistency-lab`:
+Run from
+`/Users/theokim/Documents/github/postgres-consistency-lab`:
 
 ```bash
-rtk git status --short
-rtk git branch --show-current
+rtk git status --short --branch
 rtk git rev-parse HEAD
-rtk gh pr view
+rtk git rev-parse origin/main
+rtk git diff --stat
+rtk git diff --cached --stat
+rtk gh pr view 6
+rtk docker compose ps
+rtk docker ps
+rtk curl -fsS http://127.0.0.1:8080/api/v1/health
+rtk curl -fsS http://127.0.0.1:5173/api/v1/profiles
+```
+
+If services are not running:
+
+```bash
 rtk make bootstrap
 rtk make api
 ```
@@ -228,26 +278,41 @@ In another terminal:
 
 ```bash
 rtk make dashboard
-rtk curl -fsS http://127.0.0.1:8080/api/v1/health
-rtk curl -fsS http://127.0.0.1:5173/api/v1/capabilities
-rtk make run ARGS="run queue-skip-locked --format json"
 ```
 
-Full validation commands are in implementation 0004. The race command must use
-`golang:1.25-bookworm`; the Alpine image lacks the required C compiler.
-
-Stop foreground API/dashboard/MCP owners with `Ctrl-C`. To stop PostgreSQL while
-preserving the named volume:
+## Exact Validation Commands
 
 ```bash
+rtk make test
+rtk docker run --rm --add-host=host.docker.internal:host-gateway -e DATABASE_URL='postgres://lab:lab@host.docker.internal:54329/consistency_lab?sslmode=disable' -v 'pg-consistency-lab-go-mod:/go/pkg/mod' -v 'pg-consistency-lab-go-build:/root/.cache/go-build' -v '/Users/theokim/Documents/github/postgres-consistency-lab:/workspace' -w /workspace golang:1.25-alpine go test -count=1 -tags=integration ./...
+rtk make dashboard-typecheck
+rtk make dashboard-test
+rtk make dashboard-build
+rtk docker run --rm --add-host=host.docker.internal:host-gateway -v 'pg-consistency-lab-go-mod:/go/pkg/mod' -v 'pg-consistency-lab-go-build:/root/.cache/go-build' -v '/Users/theokim/Documents/github/postgres-consistency-lab:/workspace' -w /workspace golang:1.25-alpine go vet ./...
+rtk docker run --rm --add-host=host.docker.internal:host-gateway -v 'pg-consistency-lab-go-mod:/go/pkg/mod' -v '/Users/theokim/Documents/github/postgres-consistency-lab:/workspace' -w /workspace golang:1.25-alpine go mod verify
+rtk git diff --check
+```
+
+The selected integration race command in implementation 0004 uses
+`golang:1.25-bookworm`; Alpine lacks the required C compiler.
+
+## Exact Stop Commands
+
+Stop only the current disposable lab API and dashboard containers, then stop
+PostgreSQL while preserving its named volume:
+
+```bash
+rtk docker stop tender_shannon
+rtk docker stop fervent_darwin
 rtk docker compose stop postgres
 ```
 
-Do not run `make clean` unless deleting every sandbox and the named volume is
-explicitly intended.
+If the foreground owner terminals are still available, `Ctrl-C` is preferred
+for API/dashboard/MCP. Do not run `rtk make clean` unless deletion of every
+sandbox and the named PostgreSQL volume is explicitly intended.
 
 ## Ready-To-Paste Prompt For The Next Codex Session
 
 ```text
-Continue in /Users/theokim/Documents/github/postgres-consistency-lab. Read AGENTS.md, docs/implementations/0004-interactive-experiment-observability-platform/README.md, and docs/next-steps/README.md completely. Inspect the delivered PR/branch before editing. Preserve user sandboxes sbx_1003a7ccbd43d1f4 and sbx_9bd76acc7fae22c7, the PostgreSQL named volume, and unrelated default.profraw. Implement the highest-priority remaining slice: asynchronous cancellable typed index operations plus a structured before/after plan-node diff and per-digest experiment metric window. Keep the shared runtime and sandbox-role boundaries, use real PostgreSQL, make cancellation/cleanup exact, update AGENTS.md only for durable rules, add/update a dedicated docs/implementations README, run uncached integration and relevant race/browser validation, then commit, push, and open a ready PR without merging.
+Continue in /Users/theokim/Documents/github/postgres-consistency-lab. Read AGENTS.md, docs/implementations/0004-interactive-experiment-observability-platform/README.md, and docs/next-steps/README.md completely before acting. Current main and origin/main are at merged PR #6 commit 5354ea71eb7b71f9cc837527c76de2df260c09a4. The save handoff documentation is intentionally uncommitted; inspect and preserve it, and do not include unrelated default.profraw. Preserve sandboxes sbx_1003a7ccbd43d1f4 and sbx_9bd76acc7fae22c7 plus the PostgreSQL named volume. First resolve delivery of the save-only documentation with the user. Then start new implementation work from updated main on a fresh non-codex gitflow branch. The highest-priority slice is asynchronous cancellable typed index operations plus structured before/after plan-node diffing and per-digest experiment metric windows. Keep the shared runtime, generated sandbox-role, bounded SQL, audit, cancellation, and exact-cleanup boundaries. Use real PostgreSQL, add deterministic integration and relevant race/browser coverage, update AGENTS.md only if a durable rule changes, update the dedicated implementation documentation, and do not merge unless explicitly asked.
 ```
