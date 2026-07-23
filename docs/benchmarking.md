@@ -40,7 +40,7 @@ Examples:
 
 Local laptop benchmarks are useful for comparing alternatives inside the same scenario. They are not production capacity claims.
 
-If a result is used in a portfolio post, label it clearly:
+If a result is used in an external report, label its execution environment clearly:
 
 - local Docker result.
 - CI result.

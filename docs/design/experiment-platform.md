@@ -46,7 +46,7 @@ and [implementation 0005](../implementations/0005-visual-experiment-observabilit
 - Replacing `psql`, pgAdmin, Grafana, or a full APM product.
 - Supporting every PostgreSQL extension immediately.
 - Persisting open transactions across control-plane process restarts.
-- Simulating production scale by default when production-shaped skew and access patterns provide the learning value.
+- Simulating production scale by default when production-shaped skew and access patterns provide the required diagnostic value.
 
 ## Design Principles
 

@@ -144,7 +144,7 @@ Never use a branch name beginning with `codex/`.
 
 ## Commit Style
 
-Use small commits that preserve the learning path:
+Use small commits that preserve a reviewable engineering trail:
 
 ```text
 docs: define lost-update scenario
