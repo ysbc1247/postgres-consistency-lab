@@ -271,7 +271,7 @@ against the loopback API at `http://127.0.0.1:8080` and real PostgreSQL at
 | Go vet | passed with no findings |
 | Dashboard typecheck | passed |
 | Dashboard tests | 5 files, 15 tests passed |
-| Dashboard production build | passed; CSS 31.43 kB / 7.67 kB gzip, initial JS 211.40 kB / 67.11 kB gzip, primitives chunk 413.37 kB / 116.85 kB gzip |
+| Dashboard production build | passed; CSS 31.43 kB / 7.67 kB gzip, initial JS 211.40 kB / 67.11 kB gzip, primitives chunk 413.73 kB / 116.93 kB gzip |
 | Pre-first-sample browser state | Workload Studio remained mounted, one time-control bar rendered, no error boundary |
 | Normal workload `wrk_698852b679da767d452e0397` | completed; 8,151 attempted, 8,148 succeeded, 3 failed, 10 samples |
 | Normal workload `wrk_8420c7078633e4d1094365c0` | completed; 8,181 attempted, 8,177 succeeded, 4 failed, 10 samples |
