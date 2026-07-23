@@ -1,4 +1,4 @@
-import { FormEvent, ReactNode, useEffect, useState } from 'react'
+import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react'
 import { Area, Bar, CartesianGrid, ComposedChart, Legend, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { PhaseRange } from '../domain'
 import { palette, validateCustomRange, type SeriesPoint, type TimeBounds, type TimeRange } from './model'
@@ -54,19 +54,25 @@ export function TimeControls({ paused, setPaused, range, setRange, bounds, selec
   bounds?: TimeBounds; selectedTimestamp?: string; clearSelection: () => void
 }) {
   const defaults = customFields(range, bounds)
-  const [from, setFrom] = useState(defaults.from)
-  const [to, setTo] = useState(defaults.to)
   const [error, setError] = useState('')
+  const detailsRef = useRef<HTMLDetailsElement>(null)
+  const fromInputRef = useRef<HTMLInputElement>(null)
+  const toInputRef = useRef<HTMLInputElement>(null)
+  const customFrom = range.kind === 'custom' ? range.from : ''
+  const customTo = range.kind === 'custom' ? range.to : ''
   useEffect(() => {
-    const next = customFields(range, bounds)
-    setFrom(next.from)
-    setTo(next.to)
+    if (range.kind === 'custom' && detailsRef.current) detailsRef.current.open = true
+  }, [])
+  useEffect(() => {
     setError('')
-  }, [range, bounds?.from, bounds?.to])
+    if (range.kind === 'custom') {
+      setCustomFields(fromInputRef.current, toInputRef.current, { from: toLocalInput(range.from), to: toLocalInput(range.to) })
+    }
+  }, [range.kind, range.kind === 'relative' ? range.seconds : 0, customFrom, customTo])
   function applyCustom(event: FormEvent) {
     event.preventDefault()
-    const start = fromLocalInput(from)
-    const end = fromLocalInput(to)
+    const start = fromLocalInput(fromInputRef.current?.value ?? '')
+    const end = fromLocalInput(toInputRef.current?.value ?? '')
     const nextError = validateCustomRange(start, end, bounds)
     setError(nextError)
     if (!nextError) setRange({ kind: 'custom', from: start, to: end })
@@ -83,12 +89,17 @@ export function TimeControls({ paused, setPaused, range, setRange, bounds, selec
       <span className="cursor-readout">Cursor {selectedTimestamp ? new Date(selectedTimestamp).toLocaleString() : range.kind === 'custom' ? 'latest in range' : 'live edge'}</span>
       {selectedTimestamp && <button className="secondary small" onClick={clearSelection}>Clear cursor</button>}
     </div>
-    <details className="custom-range" open={range.kind === 'custom' || undefined}>
+    <details ref={detailsRef} className="custom-range" onToggle={(event) => {
+      if (!event.currentTarget.open || range.kind === 'custom') return
+      const next = customFields(range, bounds)
+      setCustomFields(fromInputRef.current, toInputRef.current, next)
+      setError('')
+    }}>
       <summary>Custom range</summary>
       <form onSubmit={applyCustom}>
-        <label><span>From</span><input aria-label="Range start" type="datetime-local" step="1" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
+        <label><span>From</span><input ref={fromInputRef} aria-label="Range start" type="datetime-local" step="1" defaultValue={defaults.from} /></label>
         <span className="range-arrow" aria-hidden="true">→</span>
-        <label><span>To</span><input aria-label="Range end" type="datetime-local" step="1" value={to} onChange={(event) => setTo(event.target.value)} /></label>
+        <label><span>To</span><input ref={toInputRef} aria-label="Range end" type="datetime-local" step="1" defaultValue={defaults.to} /></label>
         <button className="primary small" type="submit" disabled={!bounds}>Apply range</button>
       </form>
       <div className="range-help">{bounds ? `Retained ${formatRange(bounds.from, bounds.to)}` : 'Waiting for timestamped evidence.'}</div>
@@ -110,6 +121,11 @@ function phaseColor(kind: string) {
 function customFields(range: TimeRange, bounds?: TimeBounds) {
   if (range.kind === 'custom') return { from: toLocalInput(range.from), to: toLocalInput(range.to) }
   return { from: toLocalInput(bounds?.from ?? ''), to: toLocalInput(bounds?.to ?? '') }
+}
+
+function setCustomFields(from: HTMLInputElement | null, to: HTMLInputElement | null, values: { from: string; to: string }) {
+  if (from) from.value = values.from
+  if (to) to.value = values.to
 }
 
 function toLocalInput(value: string) {
