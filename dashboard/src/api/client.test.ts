@@ -38,4 +38,13 @@ describe('dashboard API client', () => {
     expect(fetchMock.mock.calls[1][0]).toBe('/api/v1/compositions')
     expect(fetchMock.mock.calls[1][1]).toEqual(expect.objectContaining({ method: 'POST', body: expect.stringContaining('"ttlSeconds":10') }))
   })
+
+  it('normalizes legacy null workload samples before visualization code sees them', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('[{"id":"wrk_1","samples":null}]', { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const workloads = await api.workloads()
+
+    expect(workloads[0].samples).toEqual([])
+  })
 })

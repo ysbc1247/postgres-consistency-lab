@@ -6,7 +6,7 @@ import { useLab } from '../hooks/useLab'
 import { EvidencePanel, MissingEvidence, TimeControls, TimeSeriesChart } from '../visualization/Primitives'
 import { ActorLanes, ExperimentTimeline, WaitGraph } from '../visualization/Graphs'
 import { BudgetBars, HotKeyBars, LatencyHeatmap, PlanFlame, PlanTree, WorkerStateMatrix } from '../visualization/EvidenceViews'
-import { latestLockAt, palette, parsePlan, phaseBands, workloadSeries, type PlanNode } from '../visualization/model'
+import { latestLockAt, mergeTimeBounds, palette, parsePlan, phaseBands, phaseRangesWithinInterval, resolveTimeInterval, timeBounds, withinInterval, workloadSamples, workloadSeries, type PlanNode } from '../visualization/model'
 
 export function ExperimentWorkspacePage() {
   const lab = useLab()
@@ -30,32 +30,42 @@ export function ExperimentWorkspacePage() {
 
   if (!lab.activeSandboxId) return <Empty>Select a sandbox to open its experiment workspace.</Empty>
   const run = replay?.workload
-  const series = workloadSeries(run, lab.timeWindowSeconds)
-  const phases = replay?.phases.length ? replay.phases : phaseBands(run?.samples ?? [])
-  const snapshot = latestLockAt(replay?.lockSnapshots ?? [], lab.selectedTimestamp) ?? replay?.live?.locks ?? lab.locks
+  const bounds = mergeTimeBounds(
+    timeBounds(replay?.events, (event) => event.occurredAt),
+    timeBounds(run?.samples, (sample) => sample.sampledAt),
+    timeBounds(replay?.lockSnapshots, (snapshot) => snapshot.collectedAt),
+    timeBounds(replay?.phases.flatMap((phase) => [phase.startedAt, phase.finishedAt]), (timestamp) => timestamp),
+  )
+  const interval = resolveTimeInterval(lab.timeRange, bounds)
+  const samples = workloadSamples(run, interval)
+  const series = workloadSeries(run, interval)
+  const phases = replay?.phases.length ? phaseRangesWithinInterval(replay.phases, interval) : phaseBands(samples)
+  const events = withinInterval(replay?.events, interval, (event) => event.occurredAt)
+  const lockSnapshots = withinInterval(replay?.lockSnapshots, interval, (snapshot) => snapshot.collectedAt)
+  const snapshot = latestLockAt(lockSnapshots, lab.selectedTimestamp) ?? (lab.timeRange.kind === 'custom' ? undefined : replay?.live?.locks ?? lab.locks)
   const planArtifact = replay?.planArtifacts.at(-1)
   const plan = parsePlan(planFromArtifact(planArtifact?.content))
   const selectedExperiment = experiments.find((item) => item.id === experimentID)
 
   return <div className="page-stack workspace-page">
     <section className="page-heading"><div><p className="kicker">Synchronized evidence</p><h1>Experiment Workspace</h1><p>One cursor aligns lifecycle events, workload metrics, worker states, PostgreSQL waits, and saved plans. Every zero is measured; missing historical evidence is labeled unavailable.</p></div><div className="workspace-picker"><label><span>Experiment</span><select value={experimentID} onChange={(event) => { setExperimentID(event.target.value); setSelectedEvent(undefined); lab.setSelectedTimestamp(undefined) }}><option value="">Select experiment</option>{experiments.map((item) => <option value={item.id} key={item.id}>{item.name} · {item.status}</option>)}</select></label></div></section>
-    <TimeControls paused={lab.livePaused} setPaused={lab.setLivePaused} windowSeconds={lab.timeWindowSeconds} setWindowSeconds={lab.setTimeWindowSeconds} selectedTimestamp={lab.selectedTimestamp} clearSelection={() => lab.setSelectedTimestamp(undefined)} />
+    <TimeControls range={lab.timeRange} setRange={lab.setTimeRange} bounds={bounds} selectedTimestamp={lab.selectedTimestamp} clearSelection={() => lab.setSelectedTimestamp(undefined)} />
     {loading && <div className="skeleton page-skeleton" />}
     {!loading && !replay && <Empty>Select an experiment to load its bounded replay.</Empty>}
     {replay && <>
       <section className="workspace-summary panel"><div><p className="kicker">{replay.experiment.type} replay</p><h2>{replay.experiment.name}</h2><code>{replay.experiment.id}</code></div><div className="pill-row"><span className={`pill ${replay.experiment.status}`}>{replay.experiment.status}</span><span className="pill">PG {replay.postgresqlVersion}</span><span className="pill">{replay.samplingIntervalMs}ms samples</span><span className="pill">{replay.events.length} events</span></div><p>{replay.scope.missingValues}</p></section>
       <EvidencePanel eyebrow="Lifecycle" title="Experiment timeline" description="Phase bands and durable events drive the shared inspection cursor." badge={<span className="timestamp">{new Date(replay.collectedAt).toLocaleString()}</span>}>
-        <ExperimentTimeline events={replay.events} phases={phases} selectedTimestamp={lab.selectedTimestamp} onSelect={(timestamp) => { lab.setSelectedTimestamp(timestamp); setSelectedEvent(nearestEvent(replay.events, timestamp)) }} />
+        <ExperimentTimeline events={events} phases={phases} selectedTimestamp={lab.selectedTimestamp} onSelect={(timestamp) => { lab.setSelectedTimestamp(timestamp); setSelectedEvent(nearestEvent(events, timestamp)) }} />
       </EvidencePanel>
       {run ? <>
         <section className="metric-grid six"><Metric label="Attempted" value={compact.format(run.attempted)} hint="cumulative run" /><Metric label="Succeeded" value={compact.format(run.succeeded)} hint="cumulative run" /><Metric label="Failed" value={compact.format(run.failed)} hint="cumulative run" /><Metric label="p95 latency" value={ms(run.latency.p95Ms)} hint="retained observations" /><Metric label="Rollbacks" value={compact.format(run.rollbacks)} hint="transactions" /><Metric label="Rows affected" value={compact.format(run.rowsAffected)} hint="bounded total" /></section>
         <section className="evidence-grid two">
           <EvidencePanel eyebrow="Traffic" title="Throughput, failures, and retries"><TimeSeriesChart data={series} phases={phases} selectedTimestamp={lab.selectedTimestamp} onSelect={lab.setSelectedTimestamp} series={[{ key: 'throughput', label: 'Succeeded/s', color: palette.mint, kind: 'area' }, { key: 'errors', label: 'Failed/s', color: palette.red, kind: 'bar' }, { key: 'retries', label: 'Retries/s', color: palette.amber, kind: 'line' }]} /></EvidencePanel>
           <EvidencePanel eyebrow="Tail latency" title="p50, p95, and p99"><TimeSeriesChart data={series} phases={phases} selectedTimestamp={lab.selectedTimestamp} onSelect={lab.setSelectedTimestamp} series={[{ key: 'p50', label: 'p50 ms', color: palette.cyan }, { key: 'p95', label: 'p95 ms', color: palette.mint }, { key: 'p99', label: 'p99 ms', color: palette.violet }]} /></EvidencePanel>
-          <EvidencePanel eyebrow="Distribution" title="Latency heatmap" description="Each column is one real sample; color is the interval bucket count."><LatencyHeatmap run={run} /></EvidencePanel>
-          <EvidencePanel eyebrow="Concurrency" title="Worker-state matrix"><WorkerStateMatrix run={run} /></EvidencePanel>
+          <EvidencePanel eyebrow="Distribution" title="Latency heatmap" description="Each column is one real sample; color is the interval bucket count."><LatencyHeatmap run={run} samples={samples} /></EvidencePanel>
+          <EvidencePanel eyebrow="Concurrency" title="Worker-state matrix"><WorkerStateMatrix run={run} samples={samples} /></EvidencePanel>
           <EvidencePanel eyebrow="Safety" title="Budget consumption"><BudgetBars run={run} /></EvidencePanel>
-          <EvidencePanel eyebrow="Skew" title="Most selected targets"><HotKeyBars run={run} /></EvidencePanel>
+          <EvidencePanel eyebrow="Skew" title="Most selected targets"><HotKeyBars run={run} samples={samples} /></EvidencePanel>
         </section>
       </> : <MissingEvidence>{replay.unavailable.includes('workload metric samples') ? 'This experiment did not produce workload metric samples.' : 'No workload is associated with this experiment.'}</MissingEvidence>}
       <section className="evidence-grid two">

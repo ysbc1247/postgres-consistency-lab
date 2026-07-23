@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { comparePlans, downsample, histogramCells, parsePlan, phaseBands, timelineBounds, workerRows } from './model'
+import { comparePlans, downsample, histogramCells, mergeTimeBounds, parsePlan, phaseBands, resolveTimeInterval, timeBounds, timelineBounds, validateCustomRange, withinInterval, workerRows } from './model'
 
 describe('visualization evidence transforms', () => {
   it('retains endpoints while bounding dense series', () => {
@@ -30,6 +30,30 @@ describe('visualization evidence transforms', () => {
 
   it('uses all event and phase endpoints for timeline bounds', () => {
     expect(timelineBounds([{ id: 1, type: 'x', category: 'actor', label: 'x', occurredAt: '2026-01-01T00:00:02Z', payload: {} }], [{ id: 'p', label: 'P', kind: 'measurement', startedAt: '2026-01-01T00:00:00Z', finishedAt: '2026-01-01T00:00:03Z' }])).toEqual([Date.parse('2026-01-01T00:00:00Z'), Date.parse('2026-01-01T00:00:03Z')])
+  })
+
+  it('anchors recent presets at the latest retained evidence and filters inclusively', () => {
+    const items = ['2026-01-01T00:00:00Z', '2026-01-01T00:10:00Z', '2026-01-01T00:15:00Z']
+    const bounds = timeBounds(items, (item) => item)
+    const interval = resolveTimeInterval({ kind: 'relative', seconds: 300 }, bounds)
+    expect(withinInterval(items, interval, (item) => item)).toEqual(items.slice(1))
+  })
+
+  it('merges evidence bounds and validates custom ranges without accepting empty time', () => {
+    const bounds = mergeTimeBounds(
+      { from: '2026-01-01T00:05:00Z', to: '2026-01-01T00:10:00Z' },
+      { from: '2026-01-01T00:00:00Z', to: '2026-01-01T00:15:00Z' },
+    )
+    expect(bounds).toEqual({ from: '2026-01-01T00:00:00.000Z', to: '2026-01-01T00:15:00.000Z' })
+    expect(validateCustomRange('', '', bounds)).toMatch(/valid start/)
+    expect(validateCustomRange('2026-01-01T00:16:00Z', '2026-01-01T00:17:00Z', bounds)).toMatch(/outside/)
+    expect(validateCustomRange('2026-01-01T00:01:00Z', '2026-01-01T00:02:00Z', bounds)).toBe('')
+  })
+
+  it('treats absent workload visualization collections as unavailable evidence', () => {
+    expect(phaseBands(null)).toEqual([])
+    expect(histogramCells(null as never)).toEqual([])
+    expect(workerRows(null as never)).toEqual([])
   })
 })
 

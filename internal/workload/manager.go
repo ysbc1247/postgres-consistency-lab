@@ -1231,7 +1231,7 @@ func activeStatus(status string) bool {
 func cloneRun(run Run) Run {
 	run.SQLStates = cloneMap(run.SQLStates)
 	run.Operations = cloneMap(run.Operations)
-	run.Samples = append([]Sample(nil), run.Samples...)
+	run.Samples = append(make([]Sample, 0, len(run.Samples)), run.Samples...)
 	return run
 }
 

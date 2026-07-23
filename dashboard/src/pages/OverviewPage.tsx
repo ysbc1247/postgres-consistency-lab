@@ -2,7 +2,7 @@ import { Empty, Metric, compact, ms } from '../components/Metric'
 import { useLab } from '../hooks/useLab'
 import { EvidencePanel, TimeControls, TimeSeriesChart } from '../visualization/Primitives'
 import { WaitGraph } from '../visualization/Graphs'
-import { monitoringSeries, palette, phaseBands, workloadSeries } from '../visualization/model'
+import { mergeTimeBounds, monitoringSeries, palette, phaseBands, resolveTimeInterval, timeBounds, workloadSamples, workloadSeries } from '../visualization/model'
 
 export function OverviewPage() {
   const lab = useLab()
@@ -11,9 +11,11 @@ export function OverviewPage() {
   if (!monitoring) return <div className="skeleton page-skeleton" />
   const active = workloads.find((run) => ['warming_up', 'measuring', 'cooling_down', 'cancelling'].includes(run.status))
   const instance = monitoring.instance
-  const samples = active?.samples ?? []
-  const databaseSeries = monitoringSeries(lab.monitoringHistory, lab.timeWindowSeconds)
-  const runSeries = workloadSeries(active, lab.timeWindowSeconds)
+  const bounds = mergeTimeBounds(timeBounds(lab.monitoringHistory, (snapshot) => snapshot.collectedAt), timeBounds(active?.samples, (sample) => sample.sampledAt))
+  const interval = resolveTimeInterval(lab.timeRange, bounds)
+  const samples = workloadSamples(active, interval)
+  const databaseSeries = monitoringSeries(lab.monitoringHistory, interval)
+  const runSeries = workloadSeries(active, interval)
   return <div className="page-stack">
     <section className="page-heading"><div><p className="kicker">Operational overview</p><h1>PostgreSQL under evidence</h1><p>Current gauges, interval rates, and cumulative counters are labeled separately. Correlation is shown; causation is not inferred.</p></div><span className="timestamp">Sampled {new Date(monitoring.collectedAt).toLocaleTimeString()}</span></section>
     <section className="metric-grid six">
@@ -24,7 +26,7 @@ export function OverviewPage() {
       <Metric label="WAL/s" value={compact.format(monitoring.rates.walBytesPerSecond)} hint="derived bytes/s" />
       <Metric label="Database size" value={compact.format(instance.databaseSizeBytes)} hint="measured bytes" />
     </section>
-    <TimeControls paused={lab.livePaused} setPaused={lab.setLivePaused} windowSeconds={lab.timeWindowSeconds} setWindowSeconds={lab.setTimeWindowSeconds} selectedTimestamp={lab.selectedTimestamp} clearSelection={() => lab.setSelectedTimestamp(undefined)} />
+    <TimeControls paused={lab.livePaused} setPaused={lab.setLivePaused} range={lab.timeRange} setRange={lab.setTimeRange} bounds={bounds} selectedTimestamp={lab.selectedTimestamp} clearSelection={() => lab.setSelectedTimestamp(undefined)} />
     <section className="evidence-grid two">
       <EvidencePanel eyebrow="Live throughput" title="Transactions and row flow" description="Derived interval rates from consecutive PostgreSQL counter snapshots."><TimeSeriesChart data={databaseSeries} selectedTimestamp={lab.selectedTimestamp} onSelect={lab.setSelectedTimestamp} series={[{ key: 'commitsPerSecond', label: 'Commits/s', color: palette.mint, kind: 'area' }, { key: 'rollbacksPerSecond', label: 'Rollbacks/s', color: palette.red }, { key: 'rowsPerSecond', label: 'Rows/s', color: palette.cyan, axis: 'right' }]} /></EvidencePanel>
       <EvidencePanel eyebrow="Resource pressure" title="Sessions, waits, and WAL" description="Current gauges and derived byte rates use separate axes."><TimeSeriesChart data={databaseSeries} selectedTimestamp={lab.selectedTimestamp} onSelect={lab.setSelectedTimestamp} series={[{ key: 'active', label: 'Active', color: palette.cyan }, { key: 'waiting', label: 'Waiting', color: palette.red, kind: 'bar' }, { key: 'walBytesPerSecond', label: 'WAL B/s', color: palette.violet, axis: 'right' }]} /></EvidencePanel>

@@ -1,6 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api/client'
 import type { Actor, Experiment, Health, LabEvent, LockSnapshot, MonitoringSnapshot, Profile, Sandbox, Scenario, WorkloadPreset, WorkloadRun } from '../domain'
+import { defaultTimeRange, type TimeRange } from '../visualization/model'
 
 interface LabState {
   health?: Health
@@ -21,8 +22,8 @@ interface LabState {
   events: LabEvent[]
   livePaused: boolean
   setLivePaused: (paused: boolean) => void
-  timeWindowSeconds: number
-  setTimeWindowSeconds: (seconds: number) => void
+  timeRange: TimeRange
+  setTimeRange: (range: TimeRange) => void
   selectedTimestamp?: string
   setSelectedTimestamp: (timestamp?: string) => void
   error: string
@@ -51,7 +52,7 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const [lastEvent, setLastEvent] = useState<LabEvent>()
   const [events, setEvents] = useState<LabEvent[]>([])
   const [livePaused, setLivePaused] = useState(false)
-  const [timeWindowSeconds, setTimeWindowSeconds] = useState(60)
+  const [timeRange, setTimeRangeState] = useState<TimeRange>(readTimeRange)
   const [selectedTimestamp, setSelectedTimestamp] = useState<string>()
   const [error, setError] = useState('')
   const refreshTimer = useRef<number | undefined>(undefined)
@@ -61,7 +62,15 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const clearError = useCallback(() => setError(''), [])
   const setActiveSandboxId = useCallback((id: string) => {
     setActiveSandbox(id)
+    setMonitoringHistory([])
+    setEvents([])
+    setSelectedTimestamp(undefined)
     localStorage.setItem('pcl.activeSandbox', id)
+  }, [])
+  const setTimeRange = useCallback((range: TimeRange) => {
+    setTimeRangeState(range)
+    setSelectedTimestamp(undefined)
+    localStorage.setItem('pcl.timeRange', JSON.stringify(range))
   }, [])
 
   const refresh = useCallback(async () => {
@@ -90,7 +99,7 @@ export function LabProvider({ children }: { children: ReactNode }) {
     setWorkloads(nextWorkloads)
     setExperiments(nextExperiments)
     setMonitoring(nextMonitoring)
-    if (!livePaused) setMonitoringHistory((current) => boundedAppend(current, nextMonitoring, 240, (item) => item.collectedAt))
+    if (!livePaused) setMonitoringHistory((current) => boundedAppend(current, nextMonitoring, 360, (item) => item.collectedAt))
     setLocks(nextLocks)
     setHealth((current) => current ? { ...current, database: { ready: true } } : current)
   }, [activeSandboxId, livePaused])
@@ -138,9 +147,9 @@ export function LabProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<LabState>(() => ({
     health, profiles, sandboxes, scenarios, presets, actors, workloads, experiments, monitoring, monitoringHistory, locks,
-    activeSandboxId, setActiveSandboxId, sseState, lastEvent, events, livePaused, setLivePaused, timeWindowSeconds,
-    setTimeWindowSeconds, selectedTimestamp, setSelectedTimestamp, error, clearError, reportError, refresh, refreshLive,
-  }), [health, profiles, sandboxes, scenarios, presets, actors, workloads, experiments, monitoring, monitoringHistory, locks, activeSandboxId, setActiveSandboxId, sseState, lastEvent, events, livePaused, timeWindowSeconds, selectedTimestamp, error, clearError, reportError, refresh, refreshLive])
+    activeSandboxId, setActiveSandboxId, sseState, lastEvent, events, livePaused, setLivePaused, timeRange,
+    setTimeRange, selectedTimestamp, setSelectedTimestamp, error, clearError, reportError, refresh, refreshLive,
+  }), [health, profiles, sandboxes, scenarios, presets, actors, workloads, experiments, monitoring, monitoringHistory, locks, activeSandboxId, setActiveSandboxId, sseState, lastEvent, events, livePaused, timeRange, setTimeRange, selectedTimestamp, error, clearError, reportError, refresh, refreshLive])
 
   return <LabContext.Provider value={value}>{children}</LabContext.Provider>
 }
@@ -155,4 +164,14 @@ export function useLab() {
   const value = useContext(LabContext)
   if (!value) throw new Error('useLab must be used inside LabProvider')
   return value
+}
+
+function readTimeRange(): TimeRange {
+  try {
+    const stored = JSON.parse(localStorage.getItem('pcl.timeRange') ?? 'null') as Partial<TimeRange> | null
+    if (stored?.kind === 'all') return { kind: 'all' }
+    if (stored?.kind === 'relative' && typeof stored.seconds === 'number' && [60, 300, 900].includes(stored.seconds)) return { kind: 'relative', seconds: stored.seconds }
+    if (stored?.kind === 'custom' && typeof stored.from === 'string' && typeof stored.to === 'string' && Date.parse(stored.from) < Date.parse(stored.to)) return { kind: 'custom', from: stored.from, to: stored.to }
+  } catch { /* invalid preferences fall back to the bounded default */ }
+  return defaultTimeRange
 }

@@ -1,6 +1,7 @@
 package workload
 
 import (
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -43,5 +44,19 @@ func TestDeltaMapOmitsUnchangedSeries(t *testing.T) {
 	got := deltaMap(map[string]int64{"read": 2, "write": 1}, map[string]int64{"read": 5, "write": 1})
 	if !reflect.DeepEqual(got, map[string]int64{"read": 3}) {
 		t.Fatalf("delta = %v", got)
+	}
+}
+
+func TestCloneRunPreservesEmptySamplesArrayContract(t *testing.T) {
+	clone := cloneRun(Run{})
+	if clone.Samples == nil {
+		t.Fatal("cloned workload samples must be an empty slice, not nil")
+	}
+	payload, err := json.Marshal(clone)
+	if err != nil {
+		t.Fatalf("marshal cloned workload: %v", err)
+	}
+	if !strings.Contains(string(payload), `"samples":[]`) {
+		t.Fatalf("workload payload must encode empty samples as an array: %s", payload)
 	}
 }

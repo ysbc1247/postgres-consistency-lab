@@ -173,7 +173,8 @@ The interactive platform is implemented as one shared Go runtime:
 - ordered SSE replay, durable history/artifacts, mutation audit, experiment
   cancellation, and global emergency stop are shared by HTTP and 32 MCP tools;
 - the dashboard contains eleven evidence-backed pages, including a correlated
-  Experiment Workspace, and uses no fake data.
+  Experiment Workspace, and uses no fake data; every chronological view shares
+  1m/5m/15m, all-retained, and custom absolute range controls.
 
 The built-in smoke profile provides 11 related tables, index-rich access paths,
 three functions, two triggers, queues, outbox events, and request history. The
@@ -183,6 +184,8 @@ The complete implementation, measured demonstrations, safety limits, and
 honest limitations are recorded in
 [implementation 0004](docs/implementations/0004-interactive-experiment-observability-platform/README.md)
 and [implementation 0005](docs/implementations/0005-visual-experiment-observability/README.md).
+The workload-start render fix and shared time-range contract are recorded in
+[implementation 0006](docs/implementations/0006-workload-visualization-time-ranges/README.md).
 
 ## Definition Of Done For A Scenario
 

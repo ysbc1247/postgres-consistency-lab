@@ -3,12 +3,13 @@ import { api } from '../api/client'
 import { Empty, Metric, compact, ms } from '../components/Metric'
 import { useLab } from '../hooks/useLab'
 import type { WorkloadConfig } from '../domain'
-import { TimeSeriesChart } from '../visualization/Primitives'
+import { TimeControls, TimeSeriesChart } from '../visualization/Primitives'
 import { BudgetBars, HotKeyBars, LatencyHeatmap, WorkerStateMatrix } from '../visualization/EvidenceViews'
-import { palette, phaseBands, workloadSeries } from '../visualization/model'
+import { palette, phaseBands, resolveTimeInterval, timeBounds, workloadSamples, workloadSeries, type TimeInterval } from '../visualization/model'
 
 export function WorkloadPage() {
-  const { activeSandboxId, presets, workloads, refreshLive, reportError } = useLab()
+  const lab = useLab()
+  const { activeSandboxId, presets, workloads, refreshLive, reportError } = lab
   const [presetID, setPresetID] = useState('flash-sale')
   const [config, setConfig] = useState<WorkloadConfig>()
   const [mixText, setMixText] = useState('')
@@ -22,6 +23,9 @@ export function WorkloadPage() {
     setMixText(JSON.stringify(next.operationMix, null, 2))
   }, [activeSandboxId, presetID, presets])
   const active = useMemo(() => workloads.find((run) => ['warming_up', 'measuring', 'cooling_down', 'cancelling'].includes(run.status)), [workloads])
+  const displayedRun = active ?? workloads[0]
+  const bounds = timeBounds(displayedRun?.samples, (sample) => sample.sampledAt)
+  const interval = resolveTimeInterval(lab.timeRange, bounds)
   if (!activeSandboxId) return <Empty>Select a seeded sandbox before generating traffic.</Empty>
   if (!config) return <div className="skeleton page-skeleton" />
 
@@ -39,6 +43,7 @@ export function WorkloadPage() {
 
   return <div className="page-stack">
     <section className="page-heading"><div><p className="kicker">Bounded pressure</p><h1>Workload Studio</h1><p>Start with a production-shaped preset, then customize concurrency, skew, isolation, retry policy, traffic rate, and safety budgets.</p></div>{active && <button className="danger emergency-inline" onClick={cancel}>Cancel workload</button>}</section>
+    <TimeControls range={lab.timeRange} setRange={lab.setTimeRange} bounds={bounds} selectedTimestamp={lab.selectedTimestamp} clearSelection={() => lab.setSelectedTimestamp(undefined)} />
     <section className="split-grid workload-layout">
       <form className="panel form-panel" onSubmit={start}>
         <header className="panel-title"><div><p className="kicker">Configuration</p><h2>Traffic and safety envelope</h2></div></header>
@@ -57,19 +62,21 @@ export function WorkloadPage() {
         <button className="primary" disabled={busy || Boolean(active) || (config.heavy && !config.confirmHeavy)}>{busy ? 'Starting…' : active ? 'A workload is already active' : 'Start bounded workload'}</button>
       </form>
       <div className="page-stack">
-        <section className="panel compact-panel"><header className="panel-title"><div><p className="kicker">Live result</p><h2>{active?.preset ?? workloads[0]?.preset ?? 'No run selected'}</h2></div>{active && <span className={`pill ${active.status}`}>{active.phase}</span>}</header>{active ? <WorkloadEvidence run={active} /> : workloads[0] ? <WorkloadEvidence run={workloads[0]} /> : <Empty>Start a workload to populate measured evidence.</Empty>}</section>
+        <section className="panel compact-panel"><header className="panel-title"><div><p className="kicker">Live result</p><h2>{active?.preset ?? workloads[0]?.preset ?? 'No run selected'}</h2></div>{active && <span className={`pill ${active.status}`}>{active.phase}</span>}</header>{displayedRun ? <WorkloadEvidence run={displayedRun} interval={interval} selectedTimestamp={lab.selectedTimestamp} onSelect={lab.setSelectedTimestamp} /> : <Empty>Start a workload to populate measured evidence.</Empty>}</section>
         <section className="panel table-panel"><header className="panel-title"><div><p className="kicker">Recent runs</p><h2>Durable workload history</h2></div></header><div className="table-scroll"><table><thead><tr><th>Run</th><th>Status</th><th>Attempts</th><th>p95</th><th>WAL delta</th><th>Safety</th></tr></thead><tbody>{workloads.slice(0, 20).map((run) => <tr key={run.id}><td><code>{run.id.slice(0, 16)}…</code></td><td><span className={`pill ${run.status}`}>{run.status}</span></td><td>{compact.format(run.attempted)}</td><td>{ms(run.latency.p95Ms)}</td><td>{compact.format(run.experimentDelta?.walBytes ?? 0)}</td><td>{run.safetyLimit ?? '—'}</td></tr>)}</tbody></table></div></section>
       </div>
     </section>
   </div>
 }
 
-function WorkloadEvidence({ run }: { run: import('../domain').WorkloadRun }) {
-  const series = workloadSeries(run)
+function WorkloadEvidence({ run, interval, selectedTimestamp, onSelect }: { run: import('../domain').WorkloadRun; interval?: TimeInterval; selectedTimestamp?: string; onSelect: (timestamp?: string) => void }) {
+  const samples = workloadSamples(run, interval)
+  const series = workloadSeries(run, interval)
+  const succeeded = samples.reduce((total, sample) => total + (sample.succeededDelta ?? 0), 0)
   return <>
-    <div className="metric-grid four"><Metric label="Throughput window" value={compact.format(run.succeeded)} hint="successful ops" /><Metric label="p50 / p95" value={`${ms(run.latency.p50Ms)} / ${ms(run.latency.p95Ms)}`} /><Metric label="p99 / max" value={`${ms(run.latency.p99Ms)} / ${ms(run.latency.maxMs)}`} /><Metric label="Acquire p95" value={ms(run.connectionAcquireLatency?.p95Ms)} /></div>
-    <TimeSeriesChart data={series} phases={phaseBands(run.samples)} height={210} series={[{ key: 'throughput', label: 'Succeeded/s', color: palette.mint, kind: 'area' }, { key: 'errors', label: 'Failed/s', color: palette.red, kind: 'bar' }, { key: 'p95', label: 'p95 ms', color: palette.amber, axis: 'right' }]} />
-    <div className="sub-evidence-grid"><div><p className="kicker">Latency distribution</p><LatencyHeatmap run={run} /></div><div><p className="kicker">Worker states</p><WorkerStateMatrix run={run} /></div><div><p className="kicker">Safety budgets</p><BudgetBars run={run} /></div><div><p className="kicker">Hot targets</p><HotKeyBars run={run} /></div></div>
+    <div className="metric-grid four"><Metric label="Selected successes" value={compact.format(succeeded)} hint="visible samples" /><Metric label="Run p50 / p95" value={`${ms(run.latency.p50Ms)} / ${ms(run.latency.p95Ms)}`} /><Metric label="Run p99 / max" value={`${ms(run.latency.p99Ms)} / ${ms(run.latency.maxMs)}`} /><Metric label="Run acquire p95" value={ms(run.connectionAcquireLatency?.p95Ms)} /></div>
+    <TimeSeriesChart data={series} phases={phaseBands(samples)} selectedTimestamp={selectedTimestamp} onSelect={onSelect} height={210} series={[{ key: 'throughput', label: 'Succeeded/s', color: palette.mint, kind: 'area' }, { key: 'errors', label: 'Failed/s', color: palette.red, kind: 'bar' }, { key: 'p95', label: 'p95 ms', color: palette.amber, axis: 'right' }]} />
+    <div className="sub-evidence-grid"><div><p className="kicker">Latency distribution</p><LatencyHeatmap run={run} samples={samples} /></div><div><p className="kicker">Worker states</p><WorkerStateMatrix run={run} samples={samples} /></div><div><p className="kicker">Safety budgets · full run</p><BudgetBars run={run} /></div><div><p className="kicker">Hot targets</p><HotKeyBars run={run} samples={samples} /></div></div>
     <div className="metric-grid four"><Metric label="Retried" value={run.retried} /><Metric label="Timed out" value={run.timedOut} /><Metric label="WAL delta" value={compact.format(run.experimentDelta?.walBytes ?? 0)} /><Metric label="Temp delta" value={compact.format(run.experimentDelta?.tempBytes ?? 0)} /></div>
     {Object.keys(run.sqlstates ?? {}).length > 0 && <div className="notice"><strong>SQLSTATE counts</strong><code>{JSON.stringify(run.sqlstates)}</code></div>}
     {run.cleanupResult && <p className="success-text">{run.cleanupResult}</p>}
