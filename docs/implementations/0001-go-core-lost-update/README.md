@@ -1,6 +1,6 @@
 # Implementation 0001: Go Core And Deterministic Lost Update
 
-> Historical slice: this record describes the original two-strategy milestone.
+> Historical slice: this record describes the original two-strategy implementation.
 > The current five lost-update strategies and the complete 16-scenario runner
 > are documented in implementation 0004 and `docs/scenarios.md`.
 

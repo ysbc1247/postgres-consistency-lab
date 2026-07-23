@@ -6,7 +6,7 @@ Superseded by [ADR 0002](0002-use-go-and-keep-mcp-as-an-adapter.md).
 
 ## Context
 
-The lab is intended to support backend/cloud engineering interviews. It should exercise the same tools and concepts used in production backend systems while staying small enough to run locally.
+The lab is intended to make production-style database correctness and failure behavior reproducible on one developer machine. It should exercise the same PostgreSQL mechanisms used by backend systems while remaining locally bounded.
 
 ## Decision
 
@@ -22,7 +22,7 @@ Use:
 
 Benefits:
 
-- Kotlin aligns with target backend roles and existing project experience.
+- Kotlin provides a concise JVM foundation for the original harness.
 - PostgreSQL makes transaction, lock, and index behavior concrete.
 - Scenario modules keep the project extensible.
 

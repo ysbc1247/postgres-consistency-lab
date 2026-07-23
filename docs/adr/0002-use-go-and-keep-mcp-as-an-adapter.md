@@ -33,6 +33,6 @@ Benefits:
 
 Trade-offs:
 
-- the project no longer demonstrates Kotlin/JVM backend skills.
+- the project no longer uses the original Kotlin/JVM harness.
 - Go's type system is less expressive than Rust's for some state-machine designs.
-- Rust would provide stronger compile-time ownership guarantees, but its async/runtime learning cost is intentionally deferred.
+- Rust would provide stronger compile-time ownership guarantees, but introducing a second runtime would increase adoption and operational complexity.
