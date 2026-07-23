@@ -1,7 +1,7 @@
-import { ReactNode } from 'react'
+import { FormEvent, ReactNode, useEffect, useState } from 'react'
 import { Area, Bar, CartesianGrid, ComposedChart, Legend, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { PhaseRange } from '../domain'
-import { palette, type SeriesPoint } from './model'
+import { palette, validateCustomRange, type SeriesPoint, type TimeBounds, type TimeRange } from './model'
 
 export interface ChartSeries {
   key: string
@@ -49,15 +49,51 @@ export function TimeSeriesChart({ data, series, phases = [], selectedTimestamp, 
   </div>
 }
 
-export function TimeControls({ paused, setPaused, windowSeconds, setWindowSeconds, selectedTimestamp, clearSelection }: {
-  paused: boolean; setPaused: (value: boolean) => void; windowSeconds: number; setWindowSeconds: (value: number) => void
-  selectedTimestamp?: string; clearSelection: () => void
+export function TimeControls({ paused, setPaused, range, setRange, bounds, selectedTimestamp, clearSelection }: {
+  paused?: boolean; setPaused?: (value: boolean) => void; range: TimeRange; setRange: (value: TimeRange) => void
+  bounds?: TimeBounds; selectedTimestamp?: string; clearSelection: () => void
 }) {
+  const defaults = customFields(range, bounds)
+  const [from, setFrom] = useState(defaults.from)
+  const [to, setTo] = useState(defaults.to)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const next = customFields(range, bounds)
+    setFrom(next.from)
+    setTo(next.to)
+    setError('')
+  }, [range, bounds?.from, bounds?.to])
+  function applyCustom(event: FormEvent) {
+    event.preventDefault()
+    const start = fromLocalInput(from)
+    const end = fromLocalInput(to)
+    const nextError = validateCustomRange(start, end, bounds)
+    setError(nextError)
+    if (!nextError) setRange({ kind: 'custom', from: start, to: end })
+  }
+  const preset = range.kind === 'relative' ? range.seconds : range.kind
   return <div className="time-controls" aria-label="Shared visualization time controls">
-    <button className={paused ? 'primary small' : 'secondary small'} onClick={() => setPaused(!paused)}>{paused ? 'Resume live' : 'Pause live'}</button>
-    <label><span>Window</span><select value={windowSeconds} onChange={(event) => setWindowSeconds(Number(event.target.value))}><option value={30}>30 seconds</option><option value={60}>1 minute</option><option value={300}>5 minutes</option><option value={0}>Full retained</option></select></label>
-    <span className="cursor-readout">Cursor {selectedTimestamp ? new Date(selectedTimestamp).toLocaleTimeString() : 'live edge'}</span>
-    {selectedTimestamp && <button className="secondary small" onClick={clearSelection}>Clear cursor</button>}
+    <div className="time-control-main">
+      {setPaused && <button className={paused ? 'primary small' : 'secondary small'} onClick={() => setPaused(!paused)}>{paused ? 'Resume capture' : 'Pause capture'}</button>}
+      <div className="time-presets" role="group" aria-label="Recent evidence range">
+        {[60, 300, 900].map((seconds) => <button key={seconds} className={preset === seconds ? 'active' : ''} aria-pressed={preset === seconds} onClick={() => setRange({ kind: 'relative', seconds })}>{seconds === 60 ? '1m' : `${seconds / 60}m`}</button>)}
+        <button className={preset === 'all' ? 'active' : ''} aria-pressed={preset === 'all'} onClick={() => setRange({ kind: 'all' })}>All</button>
+      </div>
+      <span className="range-readout">{rangeLabel(range)}</span>
+      <span className="cursor-readout">Cursor {selectedTimestamp ? new Date(selectedTimestamp).toLocaleString() : range.kind === 'custom' ? 'latest in range' : 'live edge'}</span>
+      {selectedTimestamp && <button className="secondary small" onClick={clearSelection}>Clear cursor</button>}
+    </div>
+    <details className="custom-range" open={range.kind === 'custom' || undefined}>
+      <summary>Custom range</summary>
+      <form onSubmit={applyCustom}>
+        <label><span>From</span><input aria-label="Range start" type="datetime-local" step="1" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
+        <span className="range-arrow" aria-hidden="true">→</span>
+        <label><span>To</span><input aria-label="Range end" type="datetime-local" step="1" value={to} onChange={(event) => setTo(event.target.value)} /></label>
+        <button className="primary small" type="submit" disabled={!bounds}>Apply range</button>
+      </form>
+      <div className="range-help">{bounds ? `Retained ${formatRange(bounds.from, bounds.to)}` : 'Waiting for timestamped evidence.'}</div>
+      {error && <div className="inline-error" role="alert">{error}</div>}
+    </details>
   </div>
 }
 
@@ -69,4 +105,32 @@ function phaseColor(kind: string) {
   if (kind === 'warmup' || kind === 'setup') return palette.slate
   if (kind === 'recovery') return palette.violet
   return palette.mint
+}
+
+function customFields(range: TimeRange, bounds?: TimeBounds) {
+  if (range.kind === 'custom') return { from: toLocalInput(range.from), to: toLocalInput(range.to) }
+  return { from: toLocalInput(bounds?.from ?? ''), to: toLocalInput(bounds?.to ?? '') }
+}
+
+function toLocalInput(value: string) {
+  const timestamp = Date.parse(value)
+  if (!Number.isFinite(timestamp)) return ''
+  const local = new Date(timestamp - new Date(timestamp).getTimezoneOffset() * 60_000)
+  return local.toISOString().slice(0, 19)
+}
+
+function fromLocalInput(value: string) {
+  const timestamp = new Date(value).getTime()
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : ''
+}
+
+function rangeLabel(range: TimeRange) {
+  if (range.kind === 'relative') return `Recent ${range.seconds / 60}m`
+  if (range.kind === 'all') return 'All retained evidence'
+  return formatRange(range.from, range.to)
+}
+
+function formatRange(from: string, to: string) {
+  const format = (value: string) => new Date(value).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  return `${format(from)} – ${format(to)}`
 }

@@ -18,6 +18,23 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
+function normalizeWorkload(run: WorkloadRun): WorkloadRun {
+  return { ...run, samples: Array.isArray(run.samples) ? run.samples : [] }
+}
+
+function normalizeReplay(replay: ExperimentReplay): ExperimentReplay {
+  return {
+    ...replay,
+    phases: Array.isArray(replay.phases) ? replay.phases : [],
+    events: Array.isArray(replay.events) ? replay.events : [],
+    artifacts: Array.isArray(replay.artifacts) ? replay.artifacts : [],
+    planArtifacts: Array.isArray(replay.planArtifacts) ? replay.planArtifacts : [],
+    lockSnapshots: Array.isArray(replay.lockSnapshots) ? replay.lockSnapshots : [],
+    unavailable: Array.isArray(replay.unavailable) ? replay.unavailable : [],
+    workload: replay.workload ? normalizeWorkload(replay.workload) : undefined,
+  }
+}
+
 export interface CreateSandboxInput { displayName: string; kind: SandboxKind; profile: string; seed: number; confirmLocal: boolean }
 
 export const api = {
@@ -40,10 +57,10 @@ export const api = {
   actorOperation: (id: string) => request<ActorOperation>(`/api/v1/actor-operations/${id}`),
   locks: () => request<LockSnapshot>('/api/v1/locks'),
   workloadPresets: () => request<WorkloadPreset[]>('/api/v1/workload-presets'),
-  workloads: (sandboxId?: string) => request<WorkloadRun[]>(`/api/v1/workloads${sandboxId ? `?sandboxId=${encodeURIComponent(sandboxId)}` : ''}`),
-  startWorkload: (input: WorkloadConfig) => request<WorkloadRun>('/api/v1/workloads', { method: 'POST', body: JSON.stringify(input) }),
-  workload: (id: string) => request<WorkloadRun>(`/api/v1/workloads/${id}`),
-  cancelWorkload: (id: string, reason = 'dashboard request') => request<WorkloadRun>(`/api/v1/workloads/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  workloads: (sandboxId?: string) => request<WorkloadRun[]>(`/api/v1/workloads${sandboxId ? `?sandboxId=${encodeURIComponent(sandboxId)}` : ''}`).then((items) => (Array.isArray(items) ? items : []).map(normalizeWorkload)),
+  startWorkload: (input: WorkloadConfig) => request<WorkloadRun>('/api/v1/workloads', { method: 'POST', body: JSON.stringify(input) }).then(normalizeWorkload),
+  workload: (id: string) => request<WorkloadRun>(`/api/v1/workloads/${id}`).then(normalizeWorkload),
+  cancelWorkload: (id: string, reason = 'dashboard request') => request<WorkloadRun>(`/api/v1/workloads/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }).then(normalizeWorkload),
   monitoring: (sandboxId?: string) => request<MonitoringSnapshot>(`/api/v1/monitoring${sandboxId ? `?sandboxId=${encodeURIComponent(sandboxId)}` : ''}`),
   startQuery: (input: QueryRequest) => request<QueryResult>('/api/v1/queries', { method: 'POST', body: JSON.stringify(input) }),
   query: (id: string) => request<QueryResult>(`/api/v1/queries/${id}`),
@@ -53,6 +70,6 @@ export const api = {
   experiments: (sandboxId?: string) => request<Experiment[]>(`/api/v1/experiments${sandboxId ? `?sandboxId=${encodeURIComponent(sandboxId)}` : ''}`),
   cancelExperiment: (id: string, reason = 'dashboard request') => request<Experiment>(`/api/v1/experiments/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
   artifacts: (id: string) => request<Artifact[]>(`/api/v1/experiments/${id}/artifacts`),
-  replay: (id: string) => request<ExperimentReplay>(`/api/v1/experiments/${id}/replay`),
+  replay: (id: string) => request<ExperimentReplay>(`/api/v1/experiments/${id}/replay`).then(normalizeReplay),
   emergencyStop: () => request('/api/v1/emergency-stop', { method: 'POST' }),
 }

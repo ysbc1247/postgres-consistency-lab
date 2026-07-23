@@ -6,6 +6,16 @@ export const palette = {
 
 export interface SeriesPoint { at: string; timestamp: number; [key: string]: string | number }
 
+export type TimeRange =
+  | { kind: 'relative'; seconds: number }
+  | { kind: 'all' }
+  | { kind: 'custom'; from: string; to: string }
+
+export interface TimeBounds { from: string; to: string }
+export interface TimeInterval { from: number; to: number }
+
+export const defaultTimeRange: TimeRange = { kind: 'relative', seconds: 60 }
+
 export interface PlanNode {
   id: string
   name: string
@@ -20,10 +30,50 @@ export interface PlanNode {
   raw: Record<string, unknown>
 }
 
-export function withinWindow<T>(items: T[], seconds: number, time: (item: T) => string): T[] {
-  if (!items.length || seconds <= 0) return items
-  const end = Date.parse(time(items[items.length - 1]))
-  return items.filter((item) => Date.parse(time(item)) >= end - seconds * 1_000)
+export function timeBounds<T>(items: readonly T[] | null | undefined, time: (item: T) => string): TimeBounds | undefined {
+  const timestamps = (Array.isArray(items) ? items : []).map((item) => Date.parse(time(item))).filter(Number.isFinite)
+  if (!timestamps.length) return undefined
+  return { from: new Date(Math.min(...timestamps)).toISOString(), to: new Date(Math.max(...timestamps)).toISOString() }
+}
+
+export function mergeTimeBounds(...bounds: (TimeBounds | undefined)[]): TimeBounds | undefined {
+  const available = bounds.filter((item): item is TimeBounds => Boolean(item))
+  if (!available.length) return undefined
+  return {
+    from: new Date(Math.min(...available.map((item) => Date.parse(item.from)))).toISOString(),
+    to: new Date(Math.max(...available.map((item) => Date.parse(item.to)))).toISOString(),
+  }
+}
+
+export function resolveTimeInterval(range: TimeRange, bounds?: TimeBounds): TimeInterval | undefined {
+  if (range.kind === 'custom') {
+    const from = Date.parse(range.from)
+    const to = Date.parse(range.to)
+    return Number.isFinite(from) && Number.isFinite(to) && from <= to ? { from, to } : undefined
+  }
+  if (!bounds) return undefined
+  const from = Date.parse(bounds.from)
+  const to = Date.parse(bounds.to)
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return undefined
+  return range.kind === 'all' ? { from, to } : { from: Math.max(from, to - range.seconds * 1_000), to }
+}
+
+export function withinInterval<T>(items: readonly T[] | null | undefined, interval: TimeInterval | undefined, time: (item: T) => string): T[] {
+  const available = Array.isArray(items) ? items : []
+  if (!interval) return [...available]
+  return available.filter((item) => {
+    const timestamp = Date.parse(time(item))
+    return Number.isFinite(timestamp) && timestamp >= interval.from && timestamp <= interval.to
+  })
+}
+
+export function validateCustomRange(from: string, to: string, bounds?: TimeBounds): string {
+  const start = Date.parse(from)
+  const end = Date.parse(to)
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return 'Choose both a valid start and end time.'
+  if (start >= end) return 'Start time must be earlier than end time.'
+  if (bounds && (end < Date.parse(bounds.from) || start > Date.parse(bounds.to))) return 'That range is outside the retained evidence.'
+  return ''
 }
 
 export function downsample<T>(items: T[], limit: number): T[] {
@@ -35,8 +85,8 @@ export function downsample<T>(items: T[], limit: number): T[] {
   return result
 }
 
-export function monitoringSeries(history: MonitoringSnapshot[], seconds: number): SeriesPoint[] {
-  return downsample(withinWindow(history, seconds, (item) => item.collectedAt), 180).map((snapshot) => ({
+export function monitoringSeries(history: MonitoringSnapshot[] | null | undefined, interval?: TimeInterval): SeriesPoint[] {
+  return downsample(withinInterval(history, interval, (item) => item.collectedAt), 180).map((snapshot) => ({
     at: snapshot.collectedAt,
     timestamp: Date.parse(snapshot.collectedAt),
     active: snapshot.instance.activeSessions,
@@ -50,9 +100,13 @@ export function monitoringSeries(history: MonitoringSnapshot[], seconds: number)
   }))
 }
 
-export function workloadSeries(run?: WorkloadRun, seconds = 0): SeriesPoint[] {
+export function workloadSamples(run?: WorkloadRun, interval?: TimeInterval): WorkloadSample[] {
+  return withinInterval(run?.samples, interval, (item) => item.sampledAt)
+}
+
+export function workloadSeries(run?: WorkloadRun, interval?: TimeInterval): SeriesPoint[] {
   if (!run) return []
-  const samples = withinWindow(run.samples ?? [], seconds, (item) => item.sampledAt)
+  const samples = workloadSamples(run, interval)
   return downsample(samples, 240).map((sample) => ({
     at: sample.sampledAt,
     timestamp: Date.parse(sample.sampledAt),
@@ -70,7 +124,8 @@ export function workloadSeries(run?: WorkloadRun, seconds = 0): SeriesPoint[] {
   }))
 }
 
-export function phaseBands(samples: WorkloadSample[]): PhaseRange[] {
+export function phaseBands(input: WorkloadSample[] | null | undefined): PhaseRange[] {
+  const samples = Array.isArray(input) ? input : []
   if (!samples.length) return []
   const ranges: PhaseRange[] = []
   let phase = samples[0].phase
@@ -86,17 +141,29 @@ export function phaseBands(samples: WorkloadSample[]): PhaseRange[] {
 }
 
 export function histogramCells(samples: WorkloadSample[]): { at: string; upperMs: number; count: number }[] {
-  return samples.flatMap((sample) => (sample.latencyHistogram ?? []).map((bucket) => ({ at: sample.sampledAt, upperMs: bucket.upperMs, count: bucket.count })))
+  return (Array.isArray(samples) ? samples : []).flatMap((sample) => (sample.latencyHistogram ?? []).map((bucket) => ({ at: sample.sampledAt, upperMs: bucket.upperMs, count: bucket.count })))
 }
 
 export function workerRows(samples: WorkloadSample[]): { worker: string; states: { at: string; state: string }[] }[] {
   const workers = new Map<string, { at: string; state: string }[]>()
-  samples.forEach((sample) => Object.entries(sample.workerStates ?? {}).forEach(([worker, state]) => {
+  const available = Array.isArray(samples) ? samples : []
+  available.forEach((sample) => Object.entries(sample.workerStates ?? {}).forEach(([worker, state]) => {
     const values = workers.get(worker) ?? []
     values.push({ at: sample.sampledAt, state })
     workers.set(worker, values)
   }))
   return [...workers.entries()].sort(([a], [b]) => Number(a) - Number(b)).map(([worker, states]) => ({ worker, states }))
+}
+
+export function phaseRangesWithinInterval(phases: PhaseRange[] | null | undefined, interval?: TimeInterval): PhaseRange[] {
+  const available = Array.isArray(phases) ? phases : []
+  if (!interval) return available
+  return available.flatMap((phase) => {
+    const startedAt = Date.parse(phase.startedAt)
+    const finishedAt = Date.parse(phase.finishedAt)
+    if (!Number.isFinite(startedAt) || !Number.isFinite(finishedAt) || finishedAt < interval.from || startedAt > interval.to) return []
+    return [{ ...phase, startedAt: new Date(Math.max(startedAt, interval.from)).toISOString(), finishedAt: new Date(Math.min(finishedAt, interval.to)).toISOString() }]
+  })
 }
 
 export function parsePlan(value: unknown): PlanNode | undefined {
