@@ -143,9 +143,10 @@ and do not justify another graph library.
   `LockLabPage.tsx`, `WorkloadPage.tsx`, `QueryPage.tsx`, `IndexPage.tsx`,
   `FunctionPage.tsx`, `MonitoringPage.tsx`, and `HistoryPage.tsx` now consume the
   shared visual system while retaining their original controls.
-- `dashboard/src/hooks/useLab.tsx` retains at most 240 live monitoring snapshots
+- `dashboard/src/hooks/useLab.tsx` originally retained at most 240 live monitoring snapshots
   and 500 SSE events, rejects duplicate tail entries, and owns the shared time
-  selection.
+  selection. Implementation 0006 increases only the monitoring bound to 360 and
+  replaces the original window selector with the shared range contract.
 - `dashboard/src/components/ErrorBoundary.tsx` contains page-level render
   failures and exposes an accessible recovery action.
 - `dashboard/src/App.tsx` adds the eleventh page and lazy-loads every page so
@@ -218,8 +219,9 @@ heap-to-index ownership and a guided before/build/after/under-load sequence.
 - Workload telemetry remains bounded even under five million allowed
   operations: 50,000 cumulative latencies, 10,000 interval latencies, 512 hot
   targets, 600 durable samples, and 12 returned hot targets.
-- The browser retains at most 240 monitoring snapshots and 500 events; charts
-  render at most 180 or 240 downsampled points.
+- The browser originally retained at most 240 monitoring snapshots and 500
+  events; implementation 0006 raises the monitoring cap to 360 for the 15-minute
+  preset. Charts still render at most 180 or 240 downsampled points.
 - A rendering fault stays inside its page boundary instead of unmounting the
   entire dashboard.
 

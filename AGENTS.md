@@ -260,6 +260,7 @@ Required guardrails:
 - Transaction compositions belong to `internal/composer`; keep them bounded to profile limits, eight actors, 64 explicit steps, and 120 seconds. Barrier evidence must be scoped to the composition's registered actor IDs, and all exit paths must roll back and close those actors.
 - Visualization and replay views must consume explicit backend DTOs from `internal/visualization`, sandbox topology, monitoring, and workload services. Never reconstruct durable PostgreSQL evidence from labels or transport text.
 - Missing historical evidence is `unavailable`, never zero. Keep monitoring, event, histogram, target, and browser-retention windows explicitly bounded and downsample before increasing those limits.
+- Every chronological dashboard view must use the shared visualization time-range contract: recent 1m/5m/15m, all retained, and validated custom absolute ranges. Apply one resolved interval consistently to series, phase bands, events, lock snapshots, histograms, worker states, and hot targets; label current-only and cumulative values explicitly. Retain at most 360 browser monitoring snapshots and clear browser-only history when the active sandbox changes.
 - Use Recharts for conventional dashboard charts and small native SVG components for PostgreSQL-specific graphs such as wait chains, plan trees, actor lanes, and topology maps.
 - Local API and dashboard containers must share the named `pg-consistency-lab-net` Docker network and address each other by container DNS while all published ports remain loopback-only.
 

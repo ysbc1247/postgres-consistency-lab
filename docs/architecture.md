@@ -91,6 +91,14 @@ It marks absent historical sources explicitly as unavailable. Sandbox topology
 inspection separately returns bounded catalog DTOs for tables, columns,
 foreign keys, indexes, functions, and triggers.
 
+The dashboard resolves one shared interval from the evidence retained by the
+active page. Relative 1m/5m/15m windows anchor to the latest retained timestamp,
+not wall-clock time, so the same control works for live views and durable
+replays. Full-retention and validated absolute ranges use the same inclusive
+filter for charts, phase bands, events, lock snapshots, latency histograms,
+worker states, and hot targets. Current gauges and cumulative run totals remain
+explicitly labeled instead of being misrepresented as historical values.
+
 ### Aggregate Safety
 
 HTTP and MCP mutations take a shared runtime read lease. Emergency stop takes
@@ -153,5 +161,7 @@ Core services do not import dashboard, HTTP, MCP, or CLI transport types.
 - Missing historical measurements are unavailable, never numeric zero.
 - Retain and return bounded event, sample, histogram, topology, and browser
   windows; downsample before increasing a bound.
+- Browser monitoring history is capped at 360 snapshots and reset when sandbox
+  identity changes. Time-range controls never combine evidence across sandboxes.
 - Keep every mutation bounded, audited, cancellable where asynchronous, and
   scoped to registered lab ownership.

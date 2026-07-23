@@ -488,8 +488,9 @@ MCP tool calls are individually stateless, but the server process maintains acto
 The dashboard is organized around experiments, not database administration menus.
 
 Every visual uses typed control-plane or PostgreSQL evidence. A shared cursor,
-pause control, and bounded time window let the operator correlate events,
-phases, throughput, latency, worker/pool state, locks, plans, and topology.
+pause control, 1m/5m/15m recent presets, full retained history, and validated
+absolute ranges let the operator correlate events, phases, throughput, latency,
+worker/pool state, locks, plans, and topology under one resolved interval.
 Historical gaps render as unavailable; they are never substituted with zero or
 fabricated samples. Conventional charts use Recharts, while bounded native SVG
 components render PostgreSQL-specific topology, lock, plan, and actor graphs.
