@@ -45,11 +45,11 @@ export default function App() {
   useEffect(() => {
     if (!navigationOpen) return
     const focusable = Array.from(navigationRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') ?? [])
-    requestAnimationFrame(() => navigationRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus())
+    navigationRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus()
     const containFocus = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setNavigationOpen(false)
-        requestAnimationFrame(() => menuTriggerRef.current?.focus())
+        menuTriggerRef.current?.focus()
         return
       }
       if (event.key !== 'Tab' || focusable.length === 0) return
@@ -71,7 +71,7 @@ export default function App() {
     setPage(next)
     setNavigationOpen(false)
     localStorage.setItem('pcl.page', next)
-    requestAnimationFrame(() => document.querySelector<HTMLElement>('#main-content')?.focus({ preventScroll: true }))
+    document.querySelector<HTMLElement>('#main-content')?.focus({ preventScroll: true })
   }
   async function emergencyStop() {
     if (!window.confirm('Cancel all managed workloads and actor operations, then roll back every managed actor? Unregistered PostgreSQL sessions will not be touched.')) return
