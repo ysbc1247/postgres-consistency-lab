@@ -22,6 +22,7 @@ Every implementation has a dedicated, detailed record:
 - [0004 - Interactive experiment and observability platform](implementations/0004-interactive-experiment-observability-platform/README.md)
 - [0005 - Visual experiment observability](implementations/0005-visual-experiment-observability/README.md)
 - [0006 - Workload visualization safety and dashboard time ranges](implementations/0006-workload-visualization-time-ranges/README.md)
+- [0007 - Dashboard navigation and responsive UX](implementations/0007-dashboard-navigation-and-responsive-ux/README.md)
 
 Future implementation documents must use the next sequence number and live at:
 
