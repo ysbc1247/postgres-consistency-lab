@@ -109,6 +109,8 @@ Client listeners are bounded to the mounted shell and are removed by their React
 Static and unit validation:
 
 ```bash
+rtk make test
+rtk make test-integration
 rtk make dashboard-typecheck
 rtk make dashboard-test
 rtk make dashboard-build
@@ -137,6 +139,8 @@ Browser checks:
 
 On 2026-07-28 KST:
 
+- `rtk make test` passed across the Go packages.
+- `rtk make test-integration` passed against the real loopback PostgreSQL lab after the idempotent control-plane bootstrap.
 - `rtk make dashboard-typecheck` passed.
 - `rtk make dashboard-test` passed: 6 files and 18 tests.
 - `rtk make dashboard-build` passed with Vite 8.1.4; 612 modules transformed.
