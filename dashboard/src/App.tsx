@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api } from './api/client'
 import { useLab } from './hooks/useLab'
 import type { PageID } from './domain'
@@ -22,6 +22,8 @@ export default function App() {
   const [page, setPage] = useState<PageID>(() => initialPage(window.location.hash, localStorage.getItem('pcl.page')))
   const [navigationOpen, setNavigationOpen] = useState(false)
   const [stopping, setStopping] = useState(false)
+  const navigationRef = useRef<HTMLElement>(null)
+  const menuTriggerRef = useRef<HTMLButtonElement>(null)
   const activeSandbox = lab.sandboxes.find((item) => item.id === lab.activeSandboxId)
   const activeRun = lab.workloads.find((run) => ['warming_up', 'measuring', 'cooling_down', 'cancelling'].includes(run.status))
   const activePage = navigation.find((item) => item.id === page)!
@@ -42,11 +44,27 @@ export default function App() {
   }, [])
   useEffect(() => {
     if (!navigationOpen) return
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setNavigationOpen(false)
+    const focusable = Array.from(navigationRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') ?? [])
+    requestAnimationFrame(() => navigationRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus())
+    const containFocus = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setNavigationOpen(false)
+        requestAnimationFrame(() => menuTriggerRef.current?.focus())
+        return
+      }
+      if (event.key !== 'Tab' || focusable.length === 0) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
     }
-    window.addEventListener('keydown', closeOnEscape)
-    return () => window.removeEventListener('keydown', closeOnEscape)
+    window.addEventListener('keydown', containFocus)
+    return () => window.removeEventListener('keydown', containFocus)
   }, [navigationOpen])
   const navigate = (next: PageID) => {
     if (next !== page) window.history.pushState(null, '', pageHref(next))
@@ -62,8 +80,8 @@ export default function App() {
   }
   return <div className="app-shell">
     <a className="skip-link" href="#main-content">Skip to workspace</a>
-    <button className={`navigation-backdrop ${navigationOpen ? 'visible' : ''}`} aria-label="Close navigation" tabIndex={navigationOpen ? 0 : -1} onClick={() => setNavigationOpen(false)} />
-    <aside className={`sidebar ${navigationOpen ? 'open' : ''}`} id="primary-navigation">
+    <button className={`navigation-backdrop ${navigationOpen ? 'visible' : ''}`} aria-label="Close navigation" tabIndex={navigationOpen ? 0 : -1} onClick={() => { setNavigationOpen(false); menuTriggerRef.current?.focus() }} />
+    <aside className={`sidebar ${navigationOpen ? 'open' : ''}`} id="primary-navigation" ref={navigationRef}>
       <div className="brand"><span className="brand-mark">PG</span><div><strong>Consistency Lab</strong><small>failure engineering</small></div></div>
       <nav aria-label="Primary lab navigation">{navigationGroups.map((group) => <section className="nav-group" key={group.label} aria-labelledby={`nav-${group.label.toLowerCase()}`}>
         <h2 id={`nav-${group.label.toLowerCase()}`}>{group.label}</h2>
@@ -74,7 +92,7 @@ export default function App() {
     <div className="workspace">
       <header className="topbar">
         <div className="mobile-context">
-          <button className="menu-trigger" aria-label="Open navigation" aria-controls="primary-navigation" aria-expanded={navigationOpen} onClick={() => setNavigationOpen(true)}><span /><span /><span /></button>
+          <button className="menu-trigger" ref={menuTriggerRef} aria-label="Open navigation" aria-controls="primary-navigation" aria-expanded={navigationOpen} onClick={() => setNavigationOpen(true)}><span /><span /><span /></button>
           <div><small>Workspace</small><strong>{activePage.shortLabel}</strong></div>
         </div>
         <label className="sandbox-selector"><span>Active sandbox</span><select value={lab.activeSandboxId} onChange={(event) => lab.setActiveSandboxId(event.target.value)}><option value="">No sandbox selected</option>{lab.sandboxes.map((item) => <option key={item.id} value={item.id}>{item.displayName} · {item.profile}</option>)}</select></label>
