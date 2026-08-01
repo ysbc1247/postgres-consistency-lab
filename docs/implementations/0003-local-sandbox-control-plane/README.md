@@ -42,9 +42,9 @@ This implementation establishes that shared control plane. It creates marked, re
 ## Architecture And Boundaries
 
 ```text
-React dashboard :5173 ──HTTP proxy──┐
+React dashboard :15174 ──HTTP proxy──┐
                                     ├── sandbox.Manager ── PostgreSQL :54329
-Go HTTP API :8080 ──────────────────┤          │
+Go HTTP API :18082 ─────────────────┤          │
                                     │          ├── public lab marker
 MCP stdio server ───────────────────┘          ├── lab_control metadata
                                                └── lab_sbx_* workload schemas
@@ -141,7 +141,7 @@ The worker, actor, and duration fields are published now so later workload and l
 
 ## HTTP API
 
-The Go API defaults to `127.0.0.1:8080`. The Docker target publishes `127.0.0.1:8080` even though the process listens on the container interface.
+The Go API defaults to the immutable `127.0.0.1:18082`. The Docker target publishes `127.0.0.1:18082` while the process keeps its container-internal `8080` listener.
 
 | Method and path | Behavior |
 | --- | --- |
@@ -168,7 +168,7 @@ Tool results are typed JSON structures. `lab_create_sandbox` accepts the same `d
 
 ## Dashboard
 
-The React/TypeScript/Vite dashboard runs at `http://127.0.0.1:5173`. Its development server proxies `/api` to the local Go API. It provides:
+The React/TypeScript/Vite dashboard runs at the immutable `http://127.0.0.1:15174`. Its development server proxies `/api` to the local Go API. It provides:
 
 - basic complex or empty custom schema selection;
 - smoke or local profile selection with displayed profile limits;
@@ -235,8 +235,8 @@ Runtime verification:
 ```bash
 rtk make api
 rtk make dashboard
-rtk curl -sS http://127.0.0.1:8080/api/v1/health
-rtk curl -sS http://127.0.0.1:5173/api/v1/profiles
+rtk curl -sS http://127.0.0.1:18082/api/v1/health
+rtk curl -sS http://127.0.0.1:15174/api/v1/profiles
 ```
 
 ## Observed Results
@@ -249,7 +249,7 @@ On PostgreSQL 16 Alpine using the smoke profile:
 - planner estimates totaled 195,005 rows after `ANALYZE`;
 - one observed basic schema occupied 46,940,160 table relation bytes;
 - an unconfirmed basic/local request returned HTTP 409 with `confirmation_required`;
-- API health and profile responses succeeded through both direct port 8080 and the dashboard proxy on port 5173;
+- API health and profile responses succeeded through both direct port 18082 and the dashboard proxy on port 15174;
 - integration cleanup left the sandbox registry empty.
 
 The observed byte count is environment-specific and is not a capacity guarantee. The results do not prove local-profile seed time or disk use, sustained DAU throughput, actor limits, lock safety, MCP-to-real-database lifecycle behavior as one protocol test, or remote security.

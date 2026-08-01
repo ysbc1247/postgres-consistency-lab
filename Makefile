@@ -31,7 +31,7 @@ run: bootstrap
 	$(GO_DOCKER_DB) go run ./cmd/pg-consistency-lab $(ARGS)
 
 api: bootstrap network
-	docker run --rm --name pg-consistency-api --network $(LAB_NETWORK) --add-host=host.docker.internal:host-gateway -p 127.0.0.1:8080:8080 -e API_ADDR=0.0.0.0:8080 -e DATABASE_URL="$(DATABASE_URL)" -v "$(GO_MOD_CACHE):/go/pkg/mod" -v "$(GO_BUILD_CACHE):/root/.cache/go-build" -v "$(CURDIR):/workspace" -w /workspace $(GO_IMAGE) go run ./cmd/pg-consistency-api
+	docker run --rm --name pg-consistency-api --network $(LAB_NETWORK) --add-host=host.docker.internal:host-gateway -p 127.0.0.1:18082:8080 -e API_ADDR=0.0.0.0:8080 -e DATABASE_URL="$(DATABASE_URL)" -v "$(GO_MOD_CACHE):/go/pkg/mod" -v "$(GO_BUILD_CACHE):/root/.cache/go-build" -v "$(CURDIR):/workspace" -w /workspace $(GO_IMAGE) go run ./cmd/pg-consistency-api
 
 mcp: bootstrap
 	$(GO_DOCKER_DB) go run ./cmd/pg-consistency-mcp
@@ -49,7 +49,7 @@ dashboard-build: dashboard-install
 	docker run --rm -v "$(CURDIR):/workspace" -w /workspace/dashboard $(NODE_IMAGE) npm run build
 
 dashboard: dashboard-install network
-	docker run --rm --name pg-consistency-dashboard --network $(LAB_NETWORK) --add-host=host.docker.internal:host-gateway -p 127.0.0.1:5173:5173 -e VITE_API_PROXY_TARGET=http://pg-consistency-api:8080 -v "$(CURDIR):/workspace" -w /workspace/dashboard $(NODE_IMAGE) npm run dev -- --host 0.0.0.0
+	docker run --rm --name pg-consistency-dashboard --network $(LAB_NETWORK) --add-host=host.docker.internal:host-gateway -p 127.0.0.1:15174:15174 -e VITE_API_PROXY_TARGET=http://pg-consistency-api:8080 -v "$(CURDIR):/workspace" -w /workspace/dashboard $(NODE_IMAGE) npm run dev -- --host 0.0.0.0
 
 clean:
 	docker compose down -v

@@ -101,7 +101,7 @@ In a second terminal, start the dashboard:
 make dashboard
 ```
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173). The API is available at [http://127.0.0.1:8080/api/v1/health](http://127.0.0.1:8080/api/v1/health), and PostgreSQL is published at `127.0.0.1:54329`.
+Open [http://127.0.0.1:15174](http://127.0.0.1:15174). The API is available at [http://127.0.0.1:18082/api/v1/health](http://127.0.0.1:18082/api/v1/health), and PostgreSQL is published at `127.0.0.1:54329`.
 
 A useful first run is:
 
