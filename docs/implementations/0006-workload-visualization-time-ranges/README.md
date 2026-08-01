@@ -257,8 +257,8 @@ rtk make dashboard-build
 rtk git diff --check
 ```
 
-Browser acceptance uses the loopback dashboard at `http://127.0.0.1:5173`
-against the loopback API at `http://127.0.0.1:8080` and real PostgreSQL at
+Browser acceptance uses the loopback dashboard at `http://127.0.0.1:15174`
+against the loopback API at `http://127.0.0.1:18082` and real PostgreSQL at
 `127.0.0.1:54329`.
 
 ## Observed Results

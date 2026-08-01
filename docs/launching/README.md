@@ -8,8 +8,8 @@ parts must remain running. Run all commands from the repository root.
 | Component | Command | Lifecycle | Local address or transport |
 | --- | --- | --- | --- |
 | PostgreSQL and control-plane bootstrap | `make bootstrap` | PostgreSQL stays in the background | `localhost:54329` |
-| Go HTTP API | `make api` | Foreground; keep its terminal open | `http://127.0.0.1:8080` |
-| React dashboard | `make dashboard` | Foreground; keep its terminal open | `http://127.0.0.1:5173` |
+| Go HTTP API | `make api` | Foreground; keep its terminal open | `http://127.0.0.1:18082` |
+| React dashboard | `make dashboard` | Foreground; keep its terminal open | `http://127.0.0.1:15174` |
 | Scenario CLI | `make run ARGS="..."` | One command, then exits | Terminal output |
 | Go MCP server | `make mcp` | Foreground; owned by one MCP client | stdio, with no network port |
 
@@ -22,7 +22,7 @@ services; neither is required to keep the dashboard running.
 - Docker Engine or Docker Desktop is running.
 - Docker Compose v2 is available as `docker compose`.
 - `make` is installed.
-- Ports `54329`, `8080`, and `5173` are not occupied by unrelated processes.
+- Immutable ports `54329`, `18082`, and `15174` are not occupied by unrelated processes.
   An existing PostgreSQL container from this Compose project is safe to reuse.
 
 Go and Node.js are not required on the host. The Makefile runs Go 1.25 and
@@ -76,12 +76,12 @@ make api
 
 Keep this terminal open. The target verifies the bootstrap again, then starts
 the Go API as `pg-consistency-api` on the idempotent named Docker network
-`pg-consistency-lab-net`, published only on `http://127.0.0.1:8080`.
+`pg-consistency-lab-net`, published only on `http://127.0.0.1:18082`.
 
 Wait for an `API listening` log entry, then verify it from another terminal:
 
 ```bash
-curl -fsS http://127.0.0.1:8080/api/v1/health
+curl -fsS http://127.0.0.1:18082/api/v1/health
 ```
 
 Expected response:
@@ -100,7 +100,7 @@ Keep this terminal open. The target runs `npm ci` and starts Vite in a
 container named `pg-consistency-dashboard` on the same named network. Open:
 
 ```text
-http://127.0.0.1:5173
+http://127.0.0.1:15174
 ```
 
 The browser calls `/api`; Vite proxies those requests to
@@ -109,7 +109,7 @@ Desktop host-hairpin routing while keeping both host ports loopback-only.
 Verify the complete browser-to-dashboard-to-API path:
 
 ```bash
-curl -fsS http://127.0.0.1:5173/api/v1/profiles
+curl -fsS http://127.0.0.1:15174/api/v1/profiles
 ```
 
 A JSON array containing the `smoke` and `local` profiles confirms that
@@ -170,10 +170,10 @@ separate processes.
 
 ```bash
 docker compose ps
-curl -fsS http://127.0.0.1:8080/api/v1/health
-curl -fsS http://127.0.0.1:5173/api/v1/profiles
-curl -fsS http://127.0.0.1:8080/api/v1/capabilities
-curl -fsS http://127.0.0.1:8080/api/v1/monitoring
+curl -fsS http://127.0.0.1:18082/api/v1/health
+curl -fsS http://127.0.0.1:15174/api/v1/profiles
+curl -fsS http://127.0.0.1:18082/api/v1/capabilities
+curl -fsS http://127.0.0.1:18082/api/v1/monitoring
 ```
 
 Expected state:
@@ -225,7 +225,7 @@ records. The next launch must begin with `make bootstrap`.
 ### The Dashboard Opens But Data Requests Fail
 
 The dashboard server can start without the API. Start `make api`, confirm the
-health endpoint on port 8080, and retry the dashboard proxy request.
+health endpoint on port 18082, and retry the dashboard proxy request.
 
 ### A Port Is Already In Use
 

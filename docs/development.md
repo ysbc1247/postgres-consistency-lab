@@ -82,8 +82,9 @@ Start the dashboard in another terminal:
 rtk make dashboard
 ```
 
-The dashboard is available at `http://127.0.0.1:5173`. The API and dashboard
-containers join the idempotent named network `pg-consistency-lab-net`; Vite
+The dashboard is available at `http://127.0.0.1:15174`. The API is published at
+`http://127.0.0.1:18082`; the API and dashboard containers join the idempotent
+named network `pg-consistency-lab-net`; Vite
 proxies `/api` to `http://pg-consistency-api:8080`. Both published ports remain
 loopback-only, and the browser never receives PostgreSQL credentials. Fixed
 container names (`pg-consistency-api` and `pg-consistency-dashboard`) make

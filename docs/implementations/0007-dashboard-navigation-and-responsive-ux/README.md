@@ -120,7 +120,7 @@ rtk git diff --check
 Live validation used the already-running loopback-only API and dashboard with the real sandbox state:
 
 ```text
-http://127.0.0.1:5173/#/workspace
+http://127.0.0.1:15174/#/workspace
 ```
 
 Browser checks:

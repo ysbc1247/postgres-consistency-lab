@@ -264,6 +264,7 @@ Required guardrails:
 - Keep dashboard navigation metadata, grouping, labels, and hash-route validation in `dashboard/src/navigation.ts`; do not duplicate desktop and mobile navigation lists. Known pages use `#/<page-id>`, invalid persisted or hash values fall back safely, and the responsive shell must not reserve sidebar width below 980 pixels.
 - Use Recharts for conventional dashboard charts and small native SVG components for PostgreSQL-specific graphs such as wait chains, plan trees, actor lanes, and topology maps.
 - Local API and dashboard containers must share the named `pg-consistency-lab-net` Docker network and address each other by container DNS while all published ports remain loopback-only.
+- Keep the immutable registered host ports at `54329` for PostgreSQL, `18082` for the API, and `15174` for the dashboard. The API container may continue listening on internal port `8080`; never auto-increment or substitute any published host port.
 
 ## Definition Of Done
 

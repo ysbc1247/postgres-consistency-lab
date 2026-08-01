@@ -116,9 +116,9 @@ exact per-workload attribution for database-wide WAL/temp counters.
 - PostgreSQL data remains in named volume
   `postgres-consistency-lab_pg-consistency-data`.
 - API: `pg-consistency-api` on `pg-consistency-lab-net`,
-  `http://127.0.0.1:8080`; health is ready.
+  `http://127.0.0.1:18082`; health is ready.
 - Dashboard: `pg-consistency-dashboard` on the same network,
-  `http://127.0.0.1:5173`; `/api/v1/profiles` proxy passed.
+  `http://127.0.0.1:15174`; `/api/v1/profiles` proxy passed.
 - MCP: no persistent process or network port.
 - Credentials source: local defaults in `docker-compose.yml` and the Makefile
   `DATABASE_URL` (`lab` / `lab`). The browser receives no database credential.
@@ -207,8 +207,8 @@ rtk make test-integration
 rtk make dashboard-typecheck
 rtk make dashboard-test
 rtk make dashboard-build
-rtk curl -fsS http://127.0.0.1:8080/api/v1/health
-rtk curl -fsS http://127.0.0.1:5173/api/v1/profiles
+rtk curl -fsS http://127.0.0.1:18082/api/v1/health
+rtk curl -fsS http://127.0.0.1:15174/api/v1/profiles
 ```
 
 Stop services without deleting data:
